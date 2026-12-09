@@ -222,7 +222,7 @@ export function eventSourceFunction(calendarObjects, calendar, start, end, timez
 				const deckHasStart = hasDateMarkers ? hasStart === 'TRUE' : Boolean(object.startDate)
 				const deckHasDue = hasDateMarkers ? hasDue === 'TRUE' : Boolean(object.endDate)
 				const deckArchived = object.getFirstPropertyFirstValue('X-NEXTCLOUD-DECK-ARCHIVED') === 'TRUE'
-				const editable = canEditDeckBoard && !deckArchived && (deckHasStart || deckHasDue)
+				const editable = canEditDeckBoard && !deckArchived && object.status !== 'COMPLETED' && (deckHasStart || deckHasDue)
 				if (deckArchived) {
 					classNames.push('fc-event-nc-deck-archived')
 				}
