@@ -9,7 +9,8 @@
 		:size="draft ? 'small' : 'large'"
 		closeOnClickOutside
 		@close="emit('close')">
-		<div class="deck-card-editor-dialog"
+		<div
+			class="deck-card-editor-dialog"
 			:class="{ 'deck-card-editor-dialog--ready': ready, 'deck-card-editor-dialog--draft': draft }"
 			:style="draft ? { '--deck-draft-height': draftHeight + 'px' } : undefined">
 			<span :id="dialogLabelId" class="hidden-visually">{{ dialogTitle }}</span>
