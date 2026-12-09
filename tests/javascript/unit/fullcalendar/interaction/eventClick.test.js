@@ -364,6 +364,7 @@ describe('fullcalendar/eventClick test suite', () => {
 			url: expect.stringMatching(/\/apps\/deck\/card\/34$/),
 			el,
 			calendarId: 'deck',
+			deckArchived: false,
 		})
 		expect(jsEvent.preventDefault).toHaveBeenCalled()
 		expect(router.push.mock.calls.length).toEqual(0)

@@ -49,7 +49,8 @@ export default function(router, route, window, isWidget = false, ref = undefined
 					if (deckCard) {
 						const url = generateUrl('/apps/deck/card/{cardId}', { cardId: deckCard.deckCardId }, { baseURL: getBaseUrl() })
 						jsEvent.preventDefault()
-						if (await showReference({ url, el, calendarId: calendar.id })) {
+						const deckArchived = event.extendedProps.deckArchived === true
+						if (await showReference({ url, el, calendarId: calendar.id, deckArchived })) {
 							break
 						}
 					}

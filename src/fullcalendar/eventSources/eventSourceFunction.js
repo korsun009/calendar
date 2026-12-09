@@ -21,9 +21,10 @@ import { generateTaskUrl, parseDeckCardDavUrl } from '@/utils/tasks.ts'
  * @param {Date} start Start of time-range
  * @param {Date} end End of time-range
  * @param {Timezone} timezone Desired time-zone
+ * @param {boolean} [canEditDeckBoard] Whether Deck permits editing cards on this board
  * @return {object}[]
  */
-export function eventSourceFunction(calendarObjects, calendar, start, end, timezone) {
+export function eventSourceFunction(calendarObjects, calendar, start, end, timezone, canEditDeckBoard = false) {
 	const principalsStore = usePrincipalsStore()
 	const tasksStore = useTasksStore()
 	const settingsStore = useSettingsStore()
@@ -213,8 +214,27 @@ export function eventSourceFunction(calendarObjects, calendar, start, end, timez
 				&& !isDeckCalendar(calendar)) {
 				fcEvent.url = generateTaskUrl(calendarObject.dav.url)
 			}
-			if (object.name === 'VTODO') {
-				Object.assign(fcEvent.extendedProps, parseDeckCardDavUrl(calendarObject.dav.url))
+			const deckCard = object.name === 'VTODO' && parseDeckCardDavUrl(calendarObject.dav.url)
+			if (deckCard) {
+				const hasStart = object.getFirstPropertyFirstValue('X-NEXTCLOUD-DECK-HAS-START')
+				const hasDue = object.getFirstPropertyFirstValue('X-NEXTCLOUD-DECK-HAS-DUE')
+				const hasDateMarkers = typeof hasStart === 'string' || typeof hasDue === 'string'
+				const deckHasStart = hasDateMarkers ? hasStart === 'TRUE' : Boolean(object.startDate)
+				const deckHasDue = hasDateMarkers ? hasDue === 'TRUE' : Boolean(object.endDate)
+				const deckArchived = object.getFirstPropertyFirstValue('X-NEXTCLOUD-DECK-ARCHIVED') === 'TRUE'
+				const editable = canEditDeckBoard && !deckArchived && (deckHasStart || deckHasDue)
+				if (deckArchived) {
+					classNames.push('fc-event-nc-deck-archived')
+				}
+				Object.assign(fcEvent.extendedProps, deckCard, {
+					deckHasStart,
+					deckHasDue,
+					deckArchived,
+					deckEditable: editable,
+					deckDueDate: deckHasDue ? object.endDate?.getInTimezone(timezone).jsDate.toISOString() : undefined,
+				})
+				fcEvent.startEditable = editable
+				fcEvent.durationEditable = editable
 			}
 
 			if (object.color) {

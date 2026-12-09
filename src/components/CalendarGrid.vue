@@ -26,13 +26,21 @@
 			<DeckCardPopover
 				ref="deckCardPopover"
 				:deckCard="reference.data.richObject"
+				:archived="reference.deckArchived"
 				@close="closeReference"
 				@edit="openDeckEditor" />
 		</NcPopover>
 	</Teleport>
+	<CalendarCreationChooser
+		v-if="creationSelection"
+		@calendar="createCalendarEvent"
+		@deck="createDeckCard"
+		@close="clearCreationSelection" />
 	<DeckCardEditorDialog
 		v-if="deckEditor"
 		:cardId="deckEditor.cardId"
+		:selection="deckEditor.selection"
+		@changed="refreshDeckCalendars"
 		@close="closeDeckEditor" />
 </template>
 
@@ -48,6 +56,7 @@ import FullCalendar from '@fullcalendar/vue3'
 import { isAxiosError } from '@nextcloud/axios'
 import { DateTimeValue } from '@nextcloud/calendar-js'
 import { showError } from '@nextcloud/dialogs'
+import { emit } from '@nextcloud/event-bus'
 import { translate as t } from '@nextcloud/l10n'
 import { NcPopover } from '@nextcloud/vue'
 // Import other dependencies
@@ -55,6 +64,7 @@ import debounce from 'debounce'
 import { mapState, mapStores } from 'pinia'
 import { isNavigationFailure, NavigationFailureType } from 'vue-router'
 // Import event sources
+import CalendarCreationChooser from '@/components/CalendarCreationChooser.vue'
 import DeckCardEditorDialog from '@/components/DeckCardEditorDialog.vue'
 import DeckCardPopover from '@/components/DeckCardPopover.vue'
 import eventSource from '@/fullcalendar/eventSources/eventSource.js'
@@ -82,21 +92,24 @@ import {
 import noEventsDidMount from '@/fullcalendar/rendering/noEventsDidMount.js'
 // Import timezone plugins
 import VTimezoneNamedTimezone from '@/fullcalendar/timezones/vtimezoneNamedTimezoneImpl.js'
-import { fetchEditableDeckBoards, setDeckCardCompleted } from '@/services/deckService.ts'
+import { fetchEditableDeckBoards, setDeckCardCompleted, setDeckCardSchedule } from '@/services/deckService.ts'
 import { resolveReference } from '@/services/referenceService.ts'
 import useCalendarObjectsStore from '@/store/calendarObjects.js'
 import useCalendarsStore from '@/store/calendars.js'
 import useFetchedTimeRangesStore from '@/store/fetchedTimeRanges.js'
 import useSettingsStore from '@/store/settings.js'
 import useWidgetStore from '@/store/widget.js'
+import { isDeckCalendar } from '@/utils/calendar.ts'
 import { getAllObjectsInTimeRange } from '@/utils/calendarObject.js'
 import { getYYYYMMDDFromFirstdayParam } from '@/utils/date.js'
+import { getDeckSchedule } from '@/utils/deckSchedule.ts'
 import logger from '@/utils/logger.js'
 
 export default {
 	name: 'CalendarGrid',
 	components: {
 		FullCalendar,
+		CalendarCreationChooser,
 		DeckCardEditorDialog,
 		DeckCardPopover,
 		NcPopover,
@@ -127,6 +140,7 @@ export default {
 			reference: null,
 			referenceRequest: 0,
 			deckEditor: null,
+			creationSelection: null,
 			editableDeckBoards: null,
 			pendingDeckCards: new Set(),
 			updateTodayJob: null,
@@ -171,8 +185,9 @@ export default {
 				plugins: this.plugins,
 				// Interaction
 				editable: this.isEditable,
-				selectable: this.isAuthenticatedUser,
-				eventAllow,
+				selectable: this.isAuthenticatedUser && !this.hasGridPopover,
+				dateClick: this.dismissGridPopover,
+				eventAllow: this.allowEventChange,
 				eventClick: eventClick(
 					this.$router,
 					this.$route,
@@ -182,12 +197,12 @@ export default {
 					this.isAuthenticatedUser && !this.isWidget ? this.showReference : undefined,
 				),
 
-				eventDrop: this.isWidget ? false : (...args) => eventDrop(this.$refs.fullCalendar.getApi())(...args),
-				eventResize: this.isWidget ? false : eventResize(),
+				eventDrop: this.isWidget ? false : this.handleEventDrop,
+				eventResize: this.isWidget ? false : this.handleEventResize,
 				eventResizableFromStart: true,
 				navLinkDayClick: this.isWidget ? false : navLinkDayClick(this.$router, this.$route),
 				navLinkWeekClick: this.isWidget ? false : navLinkWeekClick(this.$router, this.$route),
-				select: this.isWidget ? false : select(this.$router, this.$route, window),
+				select: this.isWidget ? false : this.handleSelection,
 				navLinks: true,
 				selectLongPressDelay: 500,
 				// Localization
@@ -234,7 +249,7 @@ export default {
 				}
 				return [calendar].map(eventSource())
 			}
-			return this.calendarsStore.enabledCalendars.map(eventSource())
+			return this.calendarsStore.enabledCalendars.map(eventSource(this.isAuthenticatedUser ? this.canEditDeckBoard : undefined))
 		},
 
 		/**
@@ -259,6 +274,14 @@ export default {
 			return this.isAuthenticatedUser
 				&& this.$route?.name !== 'EditPopoverView'
 				&& this.$route?.name !== 'EditFullView'
+		},
+
+		hasNativePopover() {
+			return !this.isWidget && String(this.$route?.name ?? '').endsWith('PopoverView')
+		},
+
+		hasGridPopover() {
+			return this.hasNativePopover || !!(this.reference || this.creationSelection || this.deckEditor)
 		},
 	},
 
@@ -379,6 +402,62 @@ export default {
 	},
 
 	methods: {
+		dismissGridPopover() {
+			if (this.reference) {
+				this.closeReference()
+			} else if (this.hasNativePopover) {
+				emit('calendar:dismiss-event-popover')
+			}
+		},
+
+		handleSelection(info) {
+			if (info.jsEvent && this.$route.name === 'CalendarView' && this.settingsStore.deckEnabled && this.settingsStore.chooseCreationType) {
+				const { start, end, allDay } = info
+				this.creationSelection = { start, end, allDay }
+				return
+			}
+			select(this.$router, this.$route, window)(info)
+		},
+
+		clearCreationSelection() {
+			this.creationSelection = null
+			this.$refs.fullCalendar.getApi().unselect()
+		},
+
+		createCalendarEvent() {
+			const selection = this.creationSelection
+			this.creationSelection = null
+			select(this.$router, this.$route, window)(selection)
+		},
+
+		createDeckCard() {
+			this.deckEditor = { cardId: null, selection: this.creationSelection }
+			this.clearCreationSelection()
+		},
+
+		allowEventChange(dropInfo, draggedEvent) {
+			if (!draggedEvent.extendedProps.deckCardId) {
+				return eventAllow(dropInfo, draggedEvent)
+			}
+			return this.isEditable && !this.hasGridPopover && draggedEvent.extendedProps.deckEditable
+				&& !this.pendingDeckCards.has(draggedEvent.extendedProps.deckCardId)
+				&& dropInfo.allDay === draggedEvent.allDay
+		},
+
+		handleEventDrop(info) {
+			if (info.event.extendedProps.deckCardId) {
+				return this.updateDeckCardSchedule(info, false)
+			}
+			return eventDrop(this.$refs.fullCalendar.getApi())(info)
+		},
+
+		handleEventResize(info) {
+			if (info.event.extendedProps.deckCardId) {
+				return this.updateDeckCardSchedule(info, true)
+			}
+			return eventResize()(info)
+		},
+
 		renderEvent(arg) {
 			eventDidMount({
 				...arg,
@@ -399,9 +478,20 @@ export default {
 			}
 		},
 
-		async updateDeckCardCompletion(event, completed) {
-			const { calendarId, deckBoardId, deckCardId } = event.extendedProps
-			if (this.pendingDeckCards.has(deckCardId)) {
+		updateDeckCardCompletion(event, completed) {
+			return this.changeDeckCard(event, (cardId) => setDeckCardCompleted(cardId, completed), t('calendar', 'Could not change the Deck card status.'))
+		},
+
+		async updateDeckCardSchedule({ event, oldEvent, revert }, resize) {
+			const saved = await this.changeDeckCard(event, (cardId) => setDeckCardSchedule(cardId, getDeckSchedule(event, oldEvent, resize)), t('calendar', 'Could not reschedule this Deck card.'))
+			if (!saved) {
+				revert()
+			}
+		},
+
+		async changeDeckCard(event, persist, errorText) {
+			const { calendarId, deckBoardId, deckCardId, deckArchived } = event.extendedProps
+			if (deckArchived || this.pendingDeckCards.has(deckCardId)) {
 				return false
 			}
 			this.pendingDeckCards.add(deckCardId)
@@ -410,7 +500,7 @@ export default {
 					showError(t('calendar', 'You do not have permission to change this Deck card.'))
 					return false
 				}
-				await setDeckCardCompleted(deckCardId, completed)
+				await persist(deckCardId)
 				this.refreshDeckCalendar(calendarId)
 				return true
 			} catch (error) {
@@ -420,7 +510,7 @@ export default {
 				}
 				showError(status === 403
 					? t('calendar', 'You do not have permission to change this Deck card.')
-					: t('calendar', 'Could not change the Deck card status.'))
+					: errorText)
 				this.refreshDeckCalendar(calendarId)
 				return false
 			} finally {
@@ -435,6 +525,14 @@ export default {
 			}
 		},
 
+		refreshDeckCalendars() {
+			for (const calendar of this.calendarsStore.calendars) {
+				if (isDeckCalendar(calendar)) {
+					this.calendarsStore.syncCalendar({ calendar })
+				}
+			}
+		},
+
 		openDeckEditor(cardId) {
 			const { calendarId, returnFocusElement } = this.reference
 			this.deckEditor = { cardId, calendarId, returnFocusElement }
@@ -445,11 +543,15 @@ export default {
 			if (!this.deckEditor) {
 				return
 			}
-			const { calendarId, returnFocusElement } = this.deckEditor
+			const { cardId, calendarId, returnFocusElement } = this.deckEditor
 			this.deckEditor = null
 			await this.$nextTick()
-			returnFocusElement.focus()
-			this.refreshDeckCalendar(calendarId)
+			returnFocusElement?.focus()
+			if (cardId === null) {
+				this.refreshDeckCalendars()
+			} else {
+				this.refreshDeckCalendar(calendarId)
+			}
 		},
 
 		/**
@@ -459,9 +561,10 @@ export default {
 		 * @param {string} data.url The link to resolve
 		 * @param {HTMLElement} data.el The clicked element
 		 * @param {string} data.calendarId The source calendar ID
+		 * @param {boolean} [data.deckArchived] Whether the card is archived
 		 * @return {Promise<boolean>} Whether the popover is shown
 		 */
-		async showReference({ url, el, calendarId }) {
+		async showReference({ url, el, calendarId, deckArchived }) {
 			const request = ++this.referenceRequest
 			this.reference = null
 			const data = await resolveReference(url)
@@ -473,6 +576,7 @@ export default {
 				element: el.querySelector('.fc-list-event-title') ?? el,
 				returnFocusElement: el,
 				calendarId,
+				deckArchived,
 				data,
 			}
 			return true

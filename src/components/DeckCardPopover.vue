@@ -71,7 +71,7 @@
 			<NcButton :href="boardUrl">
 				{{ t('calendar', 'Show board') }}
 			</NcButton>
-			<NcButton @click="$emit('edit', card.id)">
+			<NcButton v-if="!archived" @click="$emit('edit', card.id)">
 				<template #icon>
 					<EditIcon :size="20" />
 				</template>
@@ -118,6 +118,7 @@ export default {
 	},
 
 	props: {
+		archived: Boolean,
 		/**
 		 * The rich object of a resolved deck-card reference
 		 */

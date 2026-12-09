@@ -72,6 +72,8 @@ class SettingsController extends Controller {
 				return $this->setDefaultReminderFullDay($value);
 			case 'showTasks':
 				return $this->setShowTasks($value);
+			case 'chooseCreationType':
+				return $this->setChooseCreationType($value);
 			case 'showDeclined':
 				return $this->setShowDeclined($value);
 			case 'tasksSidebar':
@@ -151,6 +153,20 @@ class SettingsController extends Controller {
 				'showTasks',
 				$value
 			);
+		} catch (\Exception $e) {
+			return new JSONResponse([], Http::STATUS_INTERNAL_SERVER_ERROR);
+		}
+
+		return new JSONResponse();
+	}
+
+	private function setChooseCreationType(string $value): JSONResponse {
+		if (!in_array($value, ['yes', 'no'], true)) {
+			return new JSONResponse([], Http::STATUS_UNPROCESSABLE_ENTITY);
+		}
+
+		try {
+			$this->config->setUserValue($this->userId, $this->appName, 'chooseCreationType', $value);
 		} catch (\Exception $e) {
 			return new JSONResponse([], Http::STATUS_INTERNAL_SERVER_ERROR);
 		}

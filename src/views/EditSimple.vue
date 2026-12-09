@@ -283,6 +283,7 @@
 <script>
 import IconCancel from '@mdi/svg/svg/cancel.svg?raw'
 import IconDelete from '@mdi/svg/svg/delete.svg?raw'
+import { subscribe, unsubscribe } from '@nextcloud/event-bus'
 import {
 	NcActionButton as ActionButton,
 	NcActionLink as ActionLink,
@@ -542,6 +543,9 @@ export default {
 	},
 
 	async mounted() {
+		if (!this.isWidget) {
+			subscribe('calendar:dismiss-event-popover', this.cancelFromCalendar)
+		}
 		this.$nextTick(() => {
 			this.ensureElInDom()
 		})
@@ -579,6 +583,9 @@ export default {
 	},
 
 	beforeUnmount() {
+		if (!this.isWidget) {
+			unsubscribe('calendar:dismiss-event-popover', this.cancelFromCalendar)
+		}
 		window.removeEventListener('resize', this.handleResize)
 		if (this.returnFocusElement?.isConnected) {
 			this.returnFocusElement.focus()
@@ -596,6 +603,10 @@ export default {
 	},
 
 	methods: {
+		cancelFromCalendar() {
+			this.cancel(false)
+		},
+
 		ensureElInDom() {
 			if (!this.$el) {
 				return

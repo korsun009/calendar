@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
+import type { DeckSchedule } from '@/utils/deckSchedule.ts'
+
 import axios from '@nextcloud/axios'
 import { generateUrl } from '@nextcloud/router'
 
@@ -33,5 +35,18 @@ export async function setDeckCardCompleted(cardId: number, completed: boolean): 
 	const { data } = await axios.put<{ id: number, done: string | null }>(generateUrl(`/apps/deck/cards/{cardId}/${action}`, { cardId }))
 	if (data?.id !== cardId || (completed ? !data.done : data.done !== null)) {
 		throw new Error('Deck did not confirm the requested card status')
+	}
+}
+
+/**
+ * Persist calendar dates through the dedicated Deck card endpoint.
+ *
+ * @param cardId ID of the card
+ * @param schedule The two real date bounds, with null for an unset bound
+ */
+export async function setDeckCardSchedule(cardId: number, schedule: DeckSchedule): Promise<void> {
+	const { data } = await axios.put<{ id: number }>(generateUrl('/apps/deck/cards/{cardId}/schedule', { cardId }), schedule)
+	if (data?.id !== cardId) {
+		throw new Error('Deck did not confirm the requested schedule')
 	}
 }

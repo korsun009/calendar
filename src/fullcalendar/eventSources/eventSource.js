@@ -2,6 +2,7 @@ import { eventSourceFunction } from '@/fullcalendar/eventSources/eventSourceFunc
 import getTimezoneManager from '@/services/timezoneDataProviderService.js'
 import useCalendarsStore from '@/store/calendars.js'
 import useFetchedTimeRangesStore from '@/store/fetchedTimeRanges.js'
+import { getDeckBoardId } from '@/utils/calendar.ts'
 /**
  * SPDX-FileCopyrightText: 2019 Nextcloud GmbH and Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
@@ -12,13 +13,15 @@ import logger from '@/utils/logger.js'
 /**
  * Returns a function to generate a FullCalendar event-source based on the Vuex calendar model
  *
+ * @param {(boardId: number) => Promise<boolean>} [canEditDeckBoard] Optional Deck permission check
  * @return {(calendar: object) => {id: string, backgroundColor: string, borderColor: string, editable?: boolean, events: (info: {start: Date, end: Date, timeZone: string}, successCallback: (events: object[]) => void, failureCallback: (error: Error) => void) => Promise<void>}}
  */
-export default function() {
+export default function(canEditDeckBoard) {
 	const fetchedTimeRangesStore = useFetchedTimeRangesStore()
 	const calendarsStore = useCalendarsStore()
 
 	return function(calendar) {
+		const deckBoardId = getDeckBoardId(calendar.url)
 		const source = {
 			id: calendar.id,
 			// coloring
@@ -26,6 +29,7 @@ export default function() {
 			borderColor: calendar.color,
 			// html foo
 			events: async ({ start, end, timeZone }, successCallback, failureCallback) => {
+				const deckEditable = deckBoardId && canEditDeckBoard ? await canEditDeckBoard(deckBoardId) : false
 				let timezoneObject = getTimezoneManager().getTimezoneForId(timeZone)
 				if (!timezoneObject) {
 					timezoneObject = getTimezoneManager().getTimezoneForId('UTC')
@@ -51,10 +55,10 @@ export default function() {
 					}
 
 					const calendarObjects = fetchedTimeRangesStore.getCalendarObjectsByTimeRangeId(timeRangeId)
-					successCallback(eventSourceFunction(calendarObjects, calendar, start, end, timezoneObject))
+					successCallback(eventSourceFunction(calendarObjects, calendar, start, end, timezoneObject, deckEditable))
 				} else {
 					const calendarObjects = fetchedTimeRangesStore.getCalendarObjectsByTimeRangeId(timeRange.id)
-					successCallback(eventSourceFunction(calendarObjects, calendar, start, end, timezoneObject))
+					successCallback(eventSourceFunction(calendarObjects, calendar, start, end, timezoneObject, deckEditable))
 				}
 			},
 		}

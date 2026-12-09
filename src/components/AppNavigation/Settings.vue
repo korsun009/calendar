@@ -135,6 +135,12 @@
 								{{ $t('calendar', '"More details" opens the detailed editor') }}
 							</template>
 						</NcFormBoxSwitch>
+						<NcFormBoxSwitch
+							v-if="deckEnabled"
+							:modelValue="chooseCreationType"
+							:disabled="savingCreationType"
+							:label="t('calendar', 'Choose between a Calendar event and a Deck card after selecting a time range')"
+							@update:modelValue="changeCreationType" />
 					</NcFormBox>
 					<NcFormGroup :label="t('calendar', 'Files')">
 						<SettingsAttachmentsFolder />
@@ -232,6 +238,7 @@ export default {
 			savingTasks: false,
 			savingShowDeclined: false,
 			savingPopover: false,
+			savingCreationType: false,
 			savingSlotDuration: false,
 			savingDefaultReminderPartDay: false,
 			savingDefaultReminderFullDay: false,
@@ -255,6 +262,8 @@ export default {
 			'showTasks',
 			'showDeclined',
 			'skipPopover',
+			'deckEnabled',
+			'chooseCreationType',
 			'showWeekends',
 			'showWeekNumbers',
 			'slotDuration',
@@ -456,6 +465,18 @@ export default {
 				logger.error(error)
 				showError(this.$t('calendar', 'New setting was not saved successfully.'))
 				this.savingPopover = false
+			}
+		},
+
+		async changeCreationType(enabled) {
+			this.savingCreationType = true
+			try {
+				await this.settingsStore.setChooseCreationType(enabled)
+			} catch (error) {
+				logger.error(error)
+				showError(this.$t('calendar', 'New setting was not saved successfully.'))
+			} finally {
+				this.savingCreationType = false
 			}
 		},
 

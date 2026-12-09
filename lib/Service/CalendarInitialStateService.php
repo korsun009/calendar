@@ -69,6 +69,8 @@ class CalendarInitialStateService {
 		$publicCalendars = $this->config->getAppValue($this->appName, 'publicCalendars', '');
 
 		$tasksEnabled = $this->appManager->isEnabledForUser('tasks');
+		$deckEnabled = $this->userId !== null && $this->appManager->isEnabledForUser('deck');
+		$chooseCreationType = $deckEnabled && $this->config->getUserValue($this->userId, $this->appName, 'chooseCreationType', 'no') === 'yes';
 
 		$calendarFederationEnabled = $this->appConfig->getValueBool(
 			'dav',
@@ -92,6 +94,8 @@ class CalendarInitialStateService {
 		$this->initialStateService->provideInitialState('show_declined', $showDeclined);
 		$this->initialStateService->provideInitialState('tasks_sidebar', $tasksSidebar);
 		$this->initialStateService->provideInitialState('tasks_enabled', $tasksEnabled);
+		$this->initialStateService->provideInitialState('deck_enabled', $deckEnabled);
+		$this->initialStateService->provideInitialState('choose_creation_type', $chooseCreationType);
 		if (!is_null($this->userId)) {
 			$this->initialStateService->provideInitialState('appointmentConfigs', $this->appointmentConfigService->getAllAppointmentConfigurations($this->userId));
 		}

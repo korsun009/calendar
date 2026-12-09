@@ -126,12 +126,13 @@ class CalendarInitialStateServiceTest extends TestCase {
 				['spreed', 'start_conversations', '[]', '[]'],
 				['spreed', 'allowed_groups', '[]', '[]'],
 			]);
-		$this->config->expects(self::exactly(14))
+		$this->config->expects(self::exactly(15))
 			->method('getUserValue')
 			->willReturnMap([
 				['user123', 'calendar', 'eventLimit', 'defaultEventLimit', 'yes'],
 				['user123', 'calendar', 'firstRun', 'yes', 'yes'],
 				['user123', 'calendar', 'currentView', 'defaultCurrentView', 'timeGridWeek'],
+				['user123', 'calendar', 'chooseCreationType', 'no', 'yes'],
 				['user123', 'calendar', 'showWeekends', 'defaultShowWeekends', 'yes'],
 				['user123', 'calendar', 'showWeekNr', 'defaultShowWeekNr', 'yes'],
 				['user123', 'calendar', 'skipPopover', 'defaultSkipPopover', 'yes'],
@@ -150,11 +151,12 @@ class CalendarInitialStateServiceTest extends TestCase {
 				['dav', 'enableCalendarFederation', true, false, true],
 				['files_sharing', 'outgoing_server2server_share_enabled', true, false, true],
 			]);
-		$this->appManager->expects(self::exactly(3))
+		$this->appManager->expects(self::exactly(4))
 			->method('isEnabledForUser')
 			->willReturnMap([
 				['spreed', null, true],
 				['tasks', null, true],
+				['deck', null, true],
 				['circles', null, false],
 			]);
 		$this->appManager->expects(self::exactly(2))
@@ -172,7 +174,7 @@ class CalendarInitialStateServiceTest extends TestCase {
 			->willReturn([$this->createMock(IResourceBackend::class)]);
 		$this->roomManager->expects(self::never())
 			->method('getBackends');
-		$this->initialStateService->expects(self::exactly(29))
+		$this->initialStateService->expects(self::exactly(31))
 			->method('provideInitialState')
 			->willReturnMap([
 				['app_version', '1.0.0'],
@@ -193,6 +195,8 @@ class CalendarInitialStateServiceTest extends TestCase {
 				['show_declined', true],
 				['tasks_sidebar', true],
 				['tasks_enabled', true],
+				['deck_enabled', true],
+				['choose_creation_type', true],
 				['hide_event_export', true],
 				['force_event_alarm_type', null],
 				['appointmentConfigs', [new AppointmentConfig()]],
@@ -286,7 +290,7 @@ class CalendarInitialStateServiceTest extends TestCase {
 		$this->roomManager->expects(self::once())
 			->method('getBackends')
 			->willReturn([]);
-		$this->initialStateService->expects(self::exactly(28))
+		$this->initialStateService->expects(self::exactly(30))
 			->method('provideInitialState')
 			->willReturnMap([
 				['app_version', '1.0.0'],
@@ -298,6 +302,8 @@ class CalendarInitialStateServiceTest extends TestCase {
 				['skip_popover', true],
 				['talk_enabled', false],
 				['talk_api_version', 'v4'],
+				['deck_enabled', false],
+				['choose_creation_type', false],
 				['timezone', 'Europe/Berlin'],
 				['attachments_folder', '/Calendar'],
 				['slot_duration', '00:15:00'],
@@ -390,11 +396,12 @@ class CalendarInitialStateServiceTest extends TestCase {
 				['dav', 'enableCalendarFederation', true, false, true],
 				['files_sharing', 'outgoing_server2server_share_enabled', true, false, true],
 			]);
-		$this->appManager->expects(self::exactly(3))
+		$this->appManager->expects(self::exactly(4))
 			->method('isEnabledForUser')
 			->willReturnMap([
 				['spreed', null, false],
 				['tasks', null, false],
+				['deck', null, false],
 				['circles', null, false],
 			]);
 		$this->appManager->expects(self::exactly(2))
@@ -413,7 +420,7 @@ class CalendarInitialStateServiceTest extends TestCase {
 		$this->roomManager->expects(self::once())
 			->method('getBackends')
 			->willReturn([$this->createMock(IRoomBackend::class)]);
-		$this->initialStateService->expects(self::exactly(29))
+		$this->initialStateService->expects(self::exactly(31))
 			->method('provideInitialState')
 			->willReturnMap([
 				['app_version', '1.0.0'],
@@ -425,6 +432,8 @@ class CalendarInitialStateServiceTest extends TestCase {
 				['skip_popover', true],
 				['talk_enabled', false],
 				['talk_api_version', 'v1'],
+				['deck_enabled', false],
+				['choose_creation_type', false],
 				['timezone', 'Europe/Berlin'],
 				['attachments_folder', '/Calendar'],
 				['slot_duration', '00:15:00'],

@@ -37,6 +37,8 @@ export default defineStore('settings', {
 			defaultReminderPartDay: null,
 			defaultReminderFullDay: null,
 			tasksEnabled: false,
+			deckEnabled: false,
+			chooseCreationType: false,
 			timezone: 'automatic',
 			hideEventExport: false,
 			forceEventAlarmType: false,
@@ -124,6 +126,12 @@ export default defineStore('settings', {
 
 			await setConfig('skipPopover', value)
 			this.skipPopover = !this.skipPopover
+		},
+
+		/** @param {boolean} enabled Whether to show the Calendar and Deck chooser */
+		async setChooseCreationType(enabled) {
+			await setConfig('chooseCreationType', enabled ? 'yes' : 'no')
+			this.chooseCreationType = enabled
 		},
 
 		/**
@@ -339,6 +347,8 @@ export default defineStore('settings', {
 		 * @param {string} data.defaultReminderFullDay The default reminder for newly created full-day events
 		 * @param {boolean} data.talkEnabled Whether or not the talk app is enabled
 		 * @param {boolean} data.tasksEnabled Whether ot not the tasks app is enabled
+		 * @param {boolean} [data.deckEnabled] Whether the Deck app is enabled
+		 * @param {boolean} [data.chooseCreationType] Whether to show the Calendar and Deck chooser
 		 * @param {string} data.timezone The timezone to view the calendar in. Either an Olsen timezone or "automatic"
 		 * @param {boolean} data.hideEventExport Whether or not to hide the event export option
 		 * @param {string} data.forceEventAlarmType Forces newly created alarms to be of this type
@@ -349,7 +359,7 @@ export default defineStore('settings', {
 		 * @param {boolean} data.showResources Show or hide the resources tab
 		 * @param {string} data.publicCalendars The list of public calendars configured by the administrator
 		 */
-		loadSettingsFromServer({ appVersion, eventLimit, firstRun, showWeekNumbers, showTasks, showDeclined, showWeekends, skipPopover, slotDuration, defaultReminderPartDay, defaultReminderFullDay, talkEnabled, tasksEnabled, timezone, hideEventExport, forceEventAlarmType, disableAppointments, tasksSidebar, canSubscribeLink, attachmentsFolder, showResources, publicCalendars }) {
+		loadSettingsFromServer({ appVersion, eventLimit, firstRun, showWeekNumbers, showTasks, showDeclined, showWeekends, skipPopover, slotDuration, defaultReminderPartDay, defaultReminderFullDay, talkEnabled, tasksEnabled, deckEnabled = false, chooseCreationType = false, timezone, hideEventExport, forceEventAlarmType, disableAppointments, tasksSidebar, canSubscribeLink, attachmentsFolder, showResources, publicCalendars }) {
 			logInfo(`
 Initial settings:
 	- AppVersion: ${appVersion}
@@ -389,6 +399,8 @@ Initial settings:
 			this.defaultReminderFullDay = defaultReminderFullDay
 			this.talkEnabled = talkEnabled
 			this.tasksEnabled = tasksEnabled
+			this.deckEnabled = deckEnabled
+			this.chooseCreationType = chooseCreationType
 			this.timezone = timezone
 			this.hideEventExport = hideEventExport
 			this.forceEventAlarmType = forceEventAlarmType

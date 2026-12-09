@@ -2,10 +2,12 @@
  * SPDX-FileCopyrightText: 2019 Nextcloud GmbH and Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
+import { ICalendarParser } from '@nextcloud/calendar-js'
 import { translate } from '@nextcloud/l10n'
 import { createPinia, setActivePinia } from 'pinia'
 import { eventSourceFunction } from '@/fullcalendar/eventSources/eventSourceFunction.js'
 import freeBusyResourceEventSourceFunction from '@/fullcalendar/eventSources/freeBusyResourceEventSourceFunction.js'
+import getTimezoneManager from '@/services/timezoneDataProviderService.js'
 import useSettingsStore from '@/store/settings.js'
 import { getAllObjectsInTimeRange } from '@/utils/calendarObject.js'
 import {
@@ -22,6 +24,47 @@ describe('fullcalendar/freeBusyResourceEventSourceFunction test suite', () => {
 		getHexForColorName.mockClear()
 		getAllObjectsInTimeRange.mockClear()
 		setActivePinia(createPinia())
+	})
+
+	it.each([false, true])('maps Deck date bounds and permissions from CalDAV (archived: %s)', (archived) => {
+		const parser = new ICalendarParser()
+		parser.parse([
+			'BEGIN:VCALENDAR',
+			'VERSION:2.0',
+			'PRODID:-//test//Deck//EN',
+			'BEGIN:VTODO',
+			'UID:deck-card-42',
+			'DTSTAMP:20261209T080000Z',
+			'DUE:20261209T140000Z',
+			'SUMMARY:Deck card',
+			'X-NEXTCLOUD-DECK-HAS-DUE:TRUE',
+			...(archived ? ['X-NEXTCLOUD-DECK-ARCHIVED:TRUE'] : []),
+			'END:VTODO',
+			'END:VCALENDAR',
+			'',
+		].join('\r\n'))
+		const [parsed] = parser.getItemIterator()
+		getAllObjectsInTimeRange.mockReturnValueOnce([parsed.getFirstComponent('VTODO')])
+		const url = '/remote.php/dav/calendars/test/app-generated--deck--board-12/'
+		const calendar = { id: 'board', displayName: 'Deck', url }
+		const calendarObjects = [{ id: 'card', dav: { url: `${url}card-42.ics` } }]
+		const timezone = getTimezoneManager().getTimezoneForId('UTC')
+		const start = new Date('2026-12-09T00:00:00Z')
+		const end = new Date('2026-12-10T00:00:00Z')
+
+		const [event] = eventSourceFunction(calendarObjects, calendar, start, end, timezone, true)
+
+		expect(event.classNames.includes('fc-event-nc-deck-archived')).toBe(archived)
+		expect(event.startEditable).toBe(!archived)
+		expect(event.durationEditable).toBe(!archived)
+		expect(event.extendedProps).toMatchObject({
+			deckBoardId: 12,
+			deckCardId: 42,
+			deckArchived: archived,
+			deckHasStart: false,
+			deckHasDue: true,
+			deckDueDate: '2026-12-09T14:00:00.000Z',
+		})
 	})
 
 	it('should provide fc-events', () => {

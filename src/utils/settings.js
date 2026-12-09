@@ -26,6 +26,8 @@ export function getSettingsFromInitialState() {
 		defaultReminderFullDay: loadState('calendar', 'default_reminder_full_day', 'none'),
 		talkEnabled: loadState('calendar', 'talk_enabled', false),
 		tasksEnabled: loadState('calendar', 'tasks_enabled', false),
+		deckEnabled: loadState('calendar', 'deck_enabled', false),
+		chooseCreationType: loadState('calendar', 'choose_creation_type', false),
 		timezone: loadState('calendar', 'timezone', 'automatic'),
 		showTasks: loadState('calendar', 'show_tasks', false),
 		showDeclined: loadState('calendar', 'show_declined', true),

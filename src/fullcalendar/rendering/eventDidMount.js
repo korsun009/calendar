@@ -316,9 +316,9 @@ function renderTaskCheckbox(el, event, deckCardActions) {
 	const dotClass = list ? 'fc-list-event-dot' : 'fc-daygrid-event-dot'
 	const dot = list || dotView ? el.querySelector(`.${dotClass}`) : null
 	const position = list ? 'fc-list-event-checkbox' : dotView ? 'fc-daygrid-event-checkbox' : 'fc-event-title-checkbox'
-	const { deckBoardId, deckCardId, percent } = event.extendedProps
+	const { deckBoardId, deckCardId, deckArchived, percent } = event.extendedProps
 	const completed = deckCardId ? el.classList.contains('fc-event-nc-task-completed') : percent === 100
-	const checkbox = deckCardId && deckCardActions
+	const checkbox = deckCardId && deckCardActions && !deckArchived
 		? createDeckCardCheckbox(el, event, deckCardActions, deckBoardId, deckCardId, completed)
 		: dot ?? document.createElement('div')
 	checkbox.classList.add(position, completed ? 'fc-task-checkbox--checked' : 'fc-task-checkbox')

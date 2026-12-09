@@ -130,6 +130,10 @@
 .fc-event {
 	padding-inline-start: 3px;
 
+	&.fc-event-nc-deck-archived {
+		opacity: 0.6;
+	}
+
 	// Only show the left border, thick and full-opacity (dot events and list events are excluded)
 	&:not(.fc-daygrid-dot-event):not(.fc-list-event) {
 		border-block-start-width: 0 !important;
