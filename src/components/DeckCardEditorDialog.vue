@@ -6,10 +6,12 @@
 <template>
 	<NcModal
 		:labelId="dialogLabelId"
-		:size="draft ? 'normal' : 'large'"
+		:size="draft ? 'small' : 'large'"
 		closeOnClickOutside
 		@close="emit('close')">
-		<div class="deck-card-editor-dialog" :class="{ 'deck-card-editor-dialog--ready': ready, 'deck-card-editor-dialog--draft': draft }">
+		<div class="deck-card-editor-dialog"
+			:class="{ 'deck-card-editor-dialog--ready': ready, 'deck-card-editor-dialog--draft': draft }"
+			:style="draft ? { '--deck-draft-height': draftHeight + 'px' } : undefined">
 			<span :id="dialogLabelId" class="hidden-visually">{{ dialogTitle }}</span>
 			<iframe
 				v-if="!failed"
@@ -48,6 +50,7 @@ const editorFrame = useTemplateRef<HTMLIFrameElement>('editorFrame')
 const ready = ref(false)
 const failed = ref(false)
 const created = ref(false)
+const draftHeight = ref(200)
 const draft = computed(() => props.cardId === null && !created.value)
 const dialogTitle = computed(() => draft.value ? t('calendar', 'Create Deck card') : t('calendar', 'Edit Deck card'))
 const embedUrl = computed(() => {
@@ -79,6 +82,8 @@ function receiveMessage(event: MessageEvent) {
 	if (event.data.type === 'deck:card-embed-ready') {
 		window.clearTimeout(timeout)
 		ready.value = true
+	} else if (draft.value && event.data.type === 'deck:card-embed-size' && Number.isFinite(event.data.height)) {
+		draftHeight.value = Math.max(100, Math.min(360, Math.ceil(event.data.height)))
 	} else if (ready.value && event.data.type === 'deck:card-embed-close') {
 		emit('close')
 	} else if (ready.value && props.cardId === null && event.data.type === 'deck:card-embed-changed') {
@@ -107,7 +112,7 @@ onBeforeUnmount(() => {
 	height: min(76dvh, 60rem);
 
 	&--draft {
-		height: min(25rem, 76dvh);
+		height: min(var(--deck-draft-height), 76dvh);
 	}
 
 	&__frame {
