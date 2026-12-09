@@ -8,9 +8,10 @@
 		ref="fullCalendar"
 		:class="isWidget ? 'fullcalendar-widget' : ''"
 		:options="options" />
-	<Teleport v-if="reference" :to="reference.element">
+	<Teleport v-if="reference" to="body">
 		<NcPopover
 			class="reference-popover"
+			:style="reference.anchor"
 			popoverBaseClass="reference-popover__popper"
 			:noFocusTrap="true"
 			:autoBoundaryMaxSize="true"
@@ -21,7 +22,7 @@
 			@applyShow="focusReferencePopover"
 			@update:shown="setReferencePopoverShown">
 			<template #trigger="{ attrs }">
-				<span v-bind="attrs" />
+				<span class="reference-popover__anchor" v-bind="attrs" />
 			</template>
 			<DeckCardPopover
 				ref="deckCardPopover"
@@ -555,16 +556,17 @@ export default {
 		},
 
 		/**
-		 * Resolve a reference and show it in a popover next to the clicked element.
+		 * Resolve a reference and show it beside the visible part of the clicked event.
 		 *
 		 * @param {object} data The destructuring object
 		 * @param {string} data.url The link to resolve
 		 * @param {HTMLElement} data.el The clicked element
 		 * @param {string} data.calendarId The source calendar ID
 		 * @param {boolean} [data.deckArchived] Whether the card is archived
+		 * @param {{x: number, y: number}|null} [data.pointer] Click position in the viewport
 		 * @return {Promise<boolean>} Whether the popover is shown
 		 */
-		async showReference({ url, el, calendarId, deckArchived }) {
+		async showReference({ url, el, calendarId, deckArchived, pointer }) {
 			const request = ++this.referenceRequest
 			this.reference = null
 			const data = await resolveReference(url)
@@ -572,8 +574,18 @@ export default {
 				return false
 			}
 
+			const event = el.getBoundingClientRect()
+			const scroller = el.closest('.fc-scroller')?.getBoundingClientRect()
+			const visibleTop = Math.max(event.top, scroller?.top ?? 0)
+			const visibleBottom = Math.min(event.bottom, scroller?.bottom ?? window.innerHeight)
+			const x = pointer?.x ?? event.left + event.width / 2
+			const y = pointer?.y ?? (visibleTop + visibleBottom) / 2
 			this.reference = {
-				element: el.querySelector('.fc-list-event-title') ?? el,
+				anchor: {
+					left: `${Math.max(0, Math.min(x, window.innerWidth - 1))}px`,
+					top: `${Math.max(0, Math.min(y, window.innerHeight - 1))}px`,
+				},
+
 				returnFocusElement: el,
 				calendarId,
 				deckArchived,
@@ -711,13 +723,14 @@ export default {
 
 <style scoped lang="scss">
 .reference-popover {
-	position: absolute;
-	inset: 0;
+	position: fixed;
 	pointer-events: none;
-}
 
-:deep(.fc-list-event-title) {
-	position: relative;
+	&__anchor {
+		display: block;
+		inline-size: 1px;
+		block-size: 1px;
+	}
 }
 
 .fullcalendar-widget{

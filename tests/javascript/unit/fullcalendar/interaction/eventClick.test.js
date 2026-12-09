@@ -332,9 +332,9 @@ describe('fullcalendar/eventClick test suite', () => {
 	})
 
 	it.each([
-		[true, 0],
-		[false, 1],
-	])('should open a Deck card in a popover (shown: %s)', async (shown, emitCalls) => {
+		[true, 0, { detail: 1, clientX: 60, clientY: 72 }, { x: 60, y: 72 }],
+		[false, 1, { detail: 0 }, null],
+	])('should open a Deck card in a popover (shown: %s)', async (shown, emitCalls, click, pointer) => {
 		const settingsStore = useSettingsStore()
 		settingsStore.tasksEnabled = true
 		const calendarsStore = useCalendarsStore()
@@ -349,7 +349,7 @@ describe('fullcalendar/eventClick test suite', () => {
 		const window = { innerWidth: 1920, innerHeight: 1080 }
 		const showReference = vi.fn().mockResolvedValue(shown)
 		const el = document.createElement('div')
-		const jsEvent = { preventDefault: vi.fn() }
+		const jsEvent = { ...click, preventDefault: vi.fn() }
 
 		const eventClickFunction = eventClick(router, route, window, false, undefined, showReference)
 		await eventClickFunction({ el, jsEvent, event: {
@@ -365,6 +365,7 @@ describe('fullcalendar/eventClick test suite', () => {
 			el,
 			calendarId: 'deck',
 			deckArchived: false,
+			pointer,
 		})
 		expect(jsEvent.preventDefault).toHaveBeenCalled()
 		expect(router.push.mock.calls.length).toEqual(0)
