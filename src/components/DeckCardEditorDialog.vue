@@ -6,10 +6,10 @@
 <template>
 	<NcModal
 		:labelId="dialogLabelId"
-		size="large"
+		:size="draft ? 'normal' : 'large'"
 		closeOnClickOutside
 		@close="emit('close')">
-		<div class="deck-card-editor-dialog" :class="{ 'deck-card-editor-dialog--ready': ready }">
+		<div class="deck-card-editor-dialog" :class="{ 'deck-card-editor-dialog--ready': ready, 'deck-card-editor-dialog--draft': draft }">
 			<span :id="dialogLabelId" class="hidden-visually">{{ dialogTitle }}</span>
 			<iframe
 				v-if="!failed"
@@ -47,7 +47,9 @@ const dialogLabelId = useId()
 const editorFrame = useTemplateRef<HTMLIFrameElement>('editorFrame')
 const ready = ref(false)
 const failed = ref(false)
-const dialogTitle = computed(() => props.cardId === null ? t('calendar', 'Create Deck card') : t('calendar', 'Edit Deck card'))
+const created = ref(false)
+const draft = computed(() => props.cardId === null && !created.value)
+const dialogTitle = computed(() => draft.value ? t('calendar', 'Create Deck card') : t('calendar', 'Edit Deck card'))
 const embedUrl = computed(() => {
 	if (props.cardId !== null) {
 		return generateUrl('/apps/deck/card/{id}/embed', { id: props.cardId })
@@ -80,6 +82,7 @@ function receiveMessage(event: MessageEvent) {
 	} else if (ready.value && event.data.type === 'deck:card-embed-close') {
 		emit('close')
 	} else if (ready.value && props.cardId === null && event.data.type === 'deck:card-embed-changed') {
+		created.value = true
 		emit('changed')
 	}
 }
@@ -102,6 +105,10 @@ onBeforeUnmount(() => {
 	position: relative;
 	width: 100%;
 	height: min(76dvh, 60rem);
+
+	&--draft {
+		height: min(25rem, 76dvh);
+	}
 
 	&__frame {
 		display: block;

@@ -37,12 +37,14 @@ describe('components/DeckCardEditorDialog', () => {
 
 		expect(url.pathname).toBe('/apps/deck/card/create/embed')
 		expect(Object.fromEntries(url.searchParams)).toEqual({ startDate: start.toISOString(), dueDate: end.toISOString(), allDay: '1' })
+		expect(wrapper.find('.deck-card-editor-dialog--draft').exists()).toBe(true)
 		window.dispatchEvent(new MessageEvent('message', { ...identity, data: { type: 'deck:card-embed-ready', cardId: null } }))
 		window.dispatchEvent(new MessageEvent('message', { ...identity, data: { type: 'deck:card-embed-changed', cardId: 42 } }))
 		window.dispatchEvent(new MessageEvent('message', { ...identity, data: { type: 'deck:card-embed-changed', cardId: null } }))
 		await nextTick()
 		expect(wrapper.emitted('changed')).toHaveLength(1)
 		expect(frame.classes()).toContain('deck-card-editor-dialog__frame--ready')
+		expect(wrapper.find('.deck-card-editor-dialog--draft').exists()).toBe(false)
 	})
 
 	it('accepts messages only from the same-origin frame for the open card', async () => {
