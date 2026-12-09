@@ -26,9 +26,16 @@
 		</div>
 
 		<div class="deck-card-popover__content">
-			<div v-if="dueDate" class="deck-card-popover__row">
-				<CalendarIcon :size="20" :name="t('calendar', 'Due date')" />
-				<span>{{ dueDate }}</span>
+			<div v-if="schedule" class="deck-card-popover__row">
+				<span
+					class="deck-card-popover__schedule"
+					:data-state="schedule.state"
+					:title="schedule.tooltip"
+					role="img"
+					:aria-label="schedule.tooltip">
+					<component :is="schedule.icon" :size="16" decorative />
+					<span class="deck-card-popover__schedule-label">{{ schedule.label }}</span>
+				</span>
 			</div>
 
 			<div v-if="labels.length" class="deck-card-popover__row">
@@ -82,28 +89,32 @@
 </template>
 
 <script>
-import { t } from '@nextcloud/l10n'
+import { formatRelativeTime, getCanonicalLocale, t } from '@nextcloud/l10n'
 import { generateUrl } from '@nextcloud/router'
 import { NcActionButton, NcActions, NcAvatar, NcButton, NcRichText } from '@nextcloud/vue'
-import { mapState } from 'pinia'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import AccountMultipleIcon from 'vue-material-design-icons/AccountMultipleOutline.vue'
-import CalendarIcon from 'vue-material-design-icons/CalendarBlankOutline.vue'
+import CalendarRangeIcon from 'vue-material-design-icons/CalendarRangeOutline.vue'
+import CalendarStartIcon from 'vue-material-design-icons/CalendarStartOutline.vue'
+import CheckCircleIcon from 'vue-material-design-icons/CheckCircle.vue'
+import ClockIcon from 'vue-material-design-icons/Clock.vue'
+import ClockOutlineIcon from 'vue-material-design-icons/ClockOutline.vue'
 import CloseIcon from 'vue-material-design-icons/Close.vue'
 import EditIcon from 'vue-material-design-icons/PencilOutline.vue'
 import TagIcon from 'vue-material-design-icons/TagOutline.vue'
 import TextBoxIcon from 'vue-material-design-icons/TextBoxOutline.vue'
 import CalendarPickerHeader from '@/components/Editor/CalendarPickerHeader.vue'
 import PropertyTitle from '@/components/Editor/Properties/PropertyTitle.vue'
-import dateFormat from '@/filters/dateFormat.js'
-import useSettingsStore from '@/store/settings.js'
 import { generateTextColorForRGB } from '@/utils/color.js'
+import { formatDeckCardDuration, getDeckCardPeriod, isDeckBoundaryDateOnly } from '@/utils/deckSchedule.ts'
+
+const dayMillis = 24 * 60 * 60 * 1000
 
 export default {
 	name: 'DeckCardPopover',
 
 	components: {
 		AccountMultipleIcon,
-		CalendarIcon,
 		CalendarPickerHeader,
 		CloseIcon,
 		EditIcon,
@@ -130,9 +141,91 @@ export default {
 
 	emits: ['close', 'edit'],
 
-	computed: {
-		...mapState(useSettingsStore, ['momentLocale']),
+	setup(props) {
+		const locale = getCanonicalLocale()
+		const dateFormat = new Intl.DateTimeFormat(locale, { dateStyle: 'medium' })
+		const dateTimeFormat = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' })
+		const timeFormat = new Intl.DateTimeFormat(locale, { timeStyle: 'short' })
+		const now = ref(Date.now())
+		let timer
+		onMounted(() => {
+			timer = window.setInterval(() => {
+				now.value = Date.now()
+			}, 15_000)
+		})
+		onUnmounted(() => window.clearInterval(timer))
 
+		const schedule = computed(() => {
+			const { start, due, target, boundary } = getDeckCardPeriod(props.deckCard.card, now.value)
+			if (!target) {
+				return null
+			}
+
+			const hasRange = Boolean(start && due)
+			const relative = formatRelativeTime(target)
+			const countdown = boundary === 'start'
+				? t('calendar', 'Starts {relative}', { relative })
+				: t('calendar', 'Due {relative}', { relative })
+			const remaining = target.getTime() - now.value
+			const isOverdue = boundary === 'due' && remaining < 0
+			const dueSoon = boundary === 'due' && remaining >= 0 && remaining < dayMillis
+			let icon = ClockOutlineIcon
+			let state = ''
+			if (hasRange) {
+				icon = CalendarRangeIcon
+			} else if (boundary === 'start') {
+				icon = CalendarStartIcon
+			} else if (isOverdue) {
+				icon = ClockIcon
+			}
+			if (boundary === 'done') {
+				icon = CheckCircleIcon
+				state = 'done'
+			} else if (isOverdue) {
+				state = 'overdue'
+			} else if (dueSoon) {
+				state = 'soon'
+			}
+
+			const startDateOnly = start && isDeckBoundaryDateOnly(start, 'start')
+			const dueDateOnly = due && isDeckBoundaryDateOnly(due, 'due')
+			const startFormat = startDateOnly ? dateFormat : dateTimeFormat
+			const dueFormat = dueDateOnly ? dateFormat : dateTimeFormat
+			const dates = []
+			if (start && due) {
+				if (startDateOnly && dueDateOnly && start <= due) {
+					dates.push(dateFormat.formatRange(start, due))
+				} else {
+					const endFormat = !dueDateOnly && start.toDateString() === due.toDateString() ? timeFormat : dueFormat
+					dates.push(`${startFormat.format(start)} – ${endFormat.format(due)}`)
+				}
+				if (!startDateOnly && !dueDateOnly) {
+					const duration = formatDeckCardDuration(start, due, locale)
+					if (duration) {
+						dates.push(t('calendar', 'Duration {duration}', { duration }))
+					}
+				}
+			} else if (start) {
+				dates.push(t('calendar', 'Start date {date}', { date: startFormat.format(start) }))
+			} else if (due) {
+				dates.push(t('calendar', 'Due date {date}', { date: dueFormat.format(due) }))
+			}
+
+			dates.push(boundary === 'done'
+				? t('calendar', 'Completed at {date}', { date: dateTimeFormat.format(target) })
+				: countdown)
+			return {
+				icon,
+				label: boundary !== 'done' && (hasRange || boundary === 'start') ? countdown : relative,
+				state,
+				tooltip: dates.join(' · '),
+			}
+		})
+
+		return { schedule }
+	},
+
+	computed: {
 		card() {
 			return this.deckCard.card
 		},
@@ -146,12 +239,6 @@ export default {
 				displayName: this.board.title,
 				color: `#${this.board.color}`,
 			}
-		},
-
-		dueDate() {
-			return this.card.duedate
-				? dateFormat(new Date(this.card.duedate), false, this.momentLocale)
-				: null
 		},
 
 		labels() {
@@ -248,6 +335,40 @@ export default {
 			align-items: center;
 			height: calc(var(--default-font-size) * var(--default-line-height));
 		}
+	}
+
+	&__schedule {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--default-grid-baseline);
+		max-inline-size: 100%;
+		min-inline-size: 0;
+		padding-inline: calc(var(--default-grid-baseline) * 2);
+		border-radius: var(--border-radius-pill);
+		background-color: var(--color-background-dark);
+		font-size: var(--font-size-small);
+		line-height: calc(var(--default-grid-baseline) * 6);
+
+		&[data-state="overdue"] {
+			color: var(--color-element-error, var(--color-error-text));
+			background-color: rgba(var(--color-error-rgb), 0.18);
+		}
+
+		&[data-state="soon"] {
+			color: var(--color-element-warning, var(--color-warning-text));
+			background-color: rgba(var(--color-warning-rgb), 0.18);
+		}
+
+		&[data-state="done"] {
+			color: var(--color-element-success, var(--color-success-text));
+			background-color: rgba(var(--color-success-rgb), 0.18);
+		}
+	}
+
+	&__schedule-label {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 
 	&__labels,

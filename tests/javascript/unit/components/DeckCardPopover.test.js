@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { mount } from '@vue/test-utils'
+import { enableAutoUnmount, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import DeckCardPopover from '@/components/DeckCardPopover.vue'
 
@@ -11,6 +11,8 @@ vi.mock('@nextcloud/router', async (importOriginal) => ({
 	...(await importOriginal()),
 	generateUrl: vi.fn((url, params) => url.replace(/{(\w+)}/g, (_, key) => params[key])),
 }))
+
+enableAutoUnmount(afterEach)
 
 /**
  * @param {object} card Properties to override on the card
@@ -39,19 +41,75 @@ describe('components/DeckCardPopover', () => {
 		setActivePinia(createPinia())
 	})
 
+	afterEach(() => {
+		vi.useRealTimers()
+	})
+
 	it('shows the card details', () => {
 		const wrapper = mountPopover()
 
 		expect(wrapper.text()).toContain('Website relaunch')
 		expect(wrapper.text()).toContain('Prepare release notes')
 		expect(wrapper.text()).toContain('Collect the changes')
-		expect(wrapper.text()).toContain('2026')
+		const schedule = wrapper.get('.deck-card-popover__schedule')
+		expect(schedule.attributes('title')).toContain('Due date')
+		expect(schedule.attributes('title')).toContain('2026')
+		expect(schedule.attributes('aria-label')).toBe(schedule.attributes('title'))
 
 		const labels = wrapper.findAll('.deck-card-popover__label')
 		expect(labels.map((label) => label.text())).toEqual(['Later', 'Urgent'])
 		expect(labels[0].attributes('style')).toContain('color: rgb(0, 0, 0)')
 		expect(labels[1].attributes('style')).toContain('color: rgb(250, 250, 250)')
 		expect(wrapper.findAll('.deck-card-popover__assignees li')).toHaveLength(1)
+	})
+
+	it('shows start-only cards without treating a past start as overdue', () => {
+		vi.setSystemTime(new Date('2026-11-18T12:00:00'))
+		const wrapper = mountPopover({ startdate: '2026-11-18T09:00:00', duedate: null })
+		const schedule = wrapper.get('.deck-card-popover__schedule')
+
+		expect(schedule.text()).toContain('Starts ')
+		expect(schedule.attributes('title')).toContain('Start date')
+		expect(schedule.attributes('title')).not.toContain('Due date')
+		expect(schedule.attributes('data-state')).not.toBe('overdue')
+	})
+
+	it('counts down to the next range boundary and keeps the full period available', async () => {
+		vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
+		vi.setSystemTime(new Date('2026-11-18T08:59:50'))
+		const wrapper = mountPopover({ startdate: '2026-11-18T09:00:00', duedate: '2026-11-18T12:30:00' })
+		const schedule = wrapper.get('.deck-card-popover__schedule')
+
+		expect(schedule.text()).toContain('Starts ')
+		expect(schedule.attributes('title')).toMatch(/9:00.* – .*12:30/)
+		expect(schedule.attributes('title')).toContain('Duration')
+		expect(schedule.attributes('aria-label')).toBe(schedule.attributes('title'))
+
+		await vi.advanceTimersByTimeAsync(15_000)
+
+		expect(schedule.text()).toContain('Due ')
+		expect(schedule.attributes('data-state')).toBe('soon')
+		expect(schedule.attributes('title')).toMatch(/9:00.* – .*12:30/)
+	})
+
+	it('shows date-only bounds without inferring their times or a duration', () => {
+		vi.setSystemTime(new Date('2026-11-18T12:00:00'))
+		const wrapper = mountPopover({ startdate: '2026-11-18T00:00:00', duedate: '2026-11-20T23:59:00' })
+		const tooltip = wrapper.get('.deck-card-popover__schedule').attributes('title')
+
+		expect(tooltip).toMatch(/18.*20.*2026/)
+		expect(tooltip).not.toContain(':')
+		expect(tooltip).not.toContain('Duration')
+	})
+
+	it('keeps the explicit time when only one boundary is date-only', () => {
+		vi.setSystemTime(new Date('2026-11-18T08:00:00'))
+		const wrapper = mountPopover({ startdate: '2026-11-18T09:00:00', duedate: '2026-11-18T23:59:00' })
+		const tooltip = wrapper.get('.deck-card-popover__schedule').attributes('title')
+
+		expect(tooltip).toContain('9:00')
+		expect(tooltip).not.toMatch(/23:59|11:59/)
+		expect(tooltip).not.toContain('Duration')
 	})
 
 	it('hides empty details', () => {
