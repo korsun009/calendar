@@ -9,7 +9,44 @@ import { formatDateWithTimezone, isMultiDayAllDayEvent } from '@/utils/date.js'
 vi.mock('@nextcloud/l10n')
 vi.mock('@/utils/date.js')
 
+beforeEach(() => vi.stubGlobal('matchMedia', () => ({ matches: false })))
+afterEach(() => vi.unstubAllGlobals())
+
 describe('fullcalendar/eventDidMount test suite', () => {
+	it('keeps the plain themed background in high contrast', () => {
+		vi.stubGlobal('matchMedia', () => ({ matches: true }))
+		const el = document.createElement('a')
+		el.style.backgroundColor = '#5b64b3'
+
+		eventRender({ event: { source: {}, extendedProps: {} }, el })
+
+		// The stylesheet overrides the inline color, without adding an image layer.
+		expect(el.style.backgroundColor).toBe('rgb(91, 100, 179)')
+		expect(el.style.backgroundImage).toBe('')
+	})
+
+	it.each([
+		['an ordinary task', undefined, '2000-01-03T00:00:00', 15],
+		['a Deck card', 42, '2099-01-03T00:00:00', 35],
+	])('uses a solid tinted background for a multi-day block for %s', (_label, deckCardId, end, opacity) => {
+		const el = document.createElement('a')
+		el.className = 'fc-timegrid-event fc-event-nc-task'
+		el.innerHTML = '<div class="fc-event-title-container"></div>'
+		el.style.backgroundColor = '#5b64b3'
+		el.style.borderColor = '#5b64b3'
+		const event = {
+			end: new Date(end),
+			source: {},
+			extendedProps: { objectType: 'VTODO', deckCardId },
+		}
+
+		eventRender({ event, el })
+
+		expect(el.style.backgroundColor).toContain(`color-mix(in srgb, rgb(91, 100, 179) ${opacity}%, var(--fc-page-bg-color))`)
+		expect(el.style.backgroundImage).toBe('')
+		expect(el.style.borderColor).toBe('rgb(91, 100, 179)')
+	})
+
 	it('should add extended properties from the event to the dataset of the dom element - existing event', () => {
 		const el = document.createElement('div')
 		const event = {

@@ -210,12 +210,7 @@ export default errorCatch(function({ event, el }) {
 		}
 	}
 
-	// Apply semi-transparent accent-color overlay on top of the solid calendar grid background for
-	// grid events (not dot or list events). Using a solid page-background base prevents overlapping
-	// events from bleeding through each other.
-	// The full-opacity color remains on the left border (set by FullCalendar's inline border-color).
-	// Past events get a weaker fill to keep them visually distinct.
-	// Skipped in high-contrast mode — CSS will force the plain page background instead.
+	// Mix a solid fill so overlapping events stay opaque without a gradient image layer.
 	if (
 		!el.classList.contains('fc-list-event')
 		&& !el.classList.contains('fc-daygrid-dot-event')
@@ -227,11 +222,8 @@ export default errorCatch(function({ event, el }) {
 			if (rgb) {
 				const now = new Date()
 				const isPast = event.end ? event.end < now : (event.start ? event.start < now : false)
-				const opacity = isPast ? 0.15 : 0.35
-				// Solid page-background as the base so overlapping events are opaque,
-				// with the accent colour layered on top as a translucent gradient.
-				el.style.backgroundColor = 'var(--fc-page-bg-color)'
-				el.style.backgroundImage = `linear-gradient(rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${opacity}), rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${opacity}))`
+				const tint = isPast ? 15 : 35
+				el.style.backgroundColor = `color-mix(in srgb, rgb(${rgb.r}, ${rgb.g}, ${rgb.b}) ${tint}%, var(--fc-page-bg-color))`
 			}
 		}
 	}
