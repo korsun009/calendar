@@ -71,7 +71,7 @@
 			<NcButton :href="boardUrl">
 				{{ t('calendar', 'Show board') }}
 			</NcButton>
-			<NcButton :href="cardUrl">
+			<NcButton @click="$emit('edit', card.id)">
 				<template #icon>
 					<EditIcon :size="20" />
 				</template>
@@ -127,7 +127,7 @@ export default {
 		},
 	},
 
-	emits: ['close'],
+	emits: ['close', 'edit'],
 
 	computed: {
 		...mapState(useSettingsStore, ['momentLocale']),
@@ -172,10 +172,6 @@ export default {
 
 		boardUrl() {
 			return generateUrl('/apps/deck/board/{boardId}', { boardId: this.board.id })
-		},
-
-		cardUrl() {
-			return generateUrl('/apps/deck/card/{cardId}', { cardId: this.card.id })
 		},
 	},
 

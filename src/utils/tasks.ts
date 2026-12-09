@@ -20,6 +20,23 @@ export function parseTaskDavUrl(davUrl: string): { calendarId: string, taskId: s
 }
 
 /**
+ * Identify cards exported by Deck. Deck's stack VTODOs have a different filename.
+ *
+ * @param davUrl - The task DAV URL
+ */
+export function parseDeckCardDavUrl(davUrl: string): { deckBoardId: number, deckCardId: number } | null {
+	const match = /(?:^|\/)app-generated--deck--board-([1-9]\d*)\/card-([1-9]\d*)\.ics$/.exec(davUrl)
+	if (!match) {
+		return null
+	}
+	const deckBoardId = Number(match[1])
+	const deckCardId = Number(match[2])
+	return Number.isSafeInteger(deckBoardId) && Number.isSafeInteger(deckCardId)
+		? { deckBoardId, deckCardId }
+		: null
+}
+
+/**
  * Generate the Tasks app URL for a calendar task.
  *
  * @param davUrl - The task DAV URL

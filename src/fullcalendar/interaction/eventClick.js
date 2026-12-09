@@ -16,7 +16,7 @@ import {
 	getViewMode,
 	ViewMode,
 } from '@/utils/router.js'
-import { parseTaskDavUrl } from '@/utils/tasks.ts'
+import { parseDeckCardDavUrl, parseTaskDavUrl } from '@/utils/tasks.ts'
 
 /**
  * Returns a function for click action on event. This will open the editor.
@@ -45,12 +45,11 @@ export default function(router, route, window, isWidget = false, ref = undefined
 			case 'VTODO': {
 				const calendar = calendarsStore.getCalendarById(event.extendedProps.calendarId)
 				if (calendar && isDeckCalendar(calendar) && showReference) {
-					const { taskId } = parseTaskDavUrl(event.extendedProps.davUrl)
-					const cardId = /^card-(\d+)\.ics$/.exec(taskId)?.[1]
-					if (cardId) {
-						const url = generateUrl('/apps/deck/card/{cardId}', { cardId }, { baseURL: getBaseUrl() })
+					const deckCard = parseDeckCardDavUrl(event.extendedProps.davUrl)
+					if (deckCard) {
+						const url = generateUrl('/apps/deck/card/{cardId}', { cardId: deckCard.deckCardId }, { baseURL: getBaseUrl() })
 						jsEvent.preventDefault()
-						if (await showReference({ url, el })) {
+						if (await showReference({ url, el, calendarId: calendar.id })) {
 							break
 						}
 					}

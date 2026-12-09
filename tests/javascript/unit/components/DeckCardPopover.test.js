@@ -60,14 +60,14 @@ describe('components/DeckCardPopover', () => {
 		expect(wrapper.findAll('.deck-card-popover__row')).toHaveLength(0)
 	})
 
-	it('links to the board and the card in Deck', () => {
+	it('links to the board and requests the in-Calendar editor', async () => {
 		const wrapper = mountPopover()
 
-		const links = wrapper.findAll('.deck-card-popover__footer a')
-		expect(links.map((link) => [link.text(), link.attributes('href')])).toEqual([
-			['Show board', '/apps/deck/board/12'],
-			['Edit', '/apps/deck/card/34'],
-		])
+		const boardLink = wrapper.get('.deck-card-popover__footer a')
+		expect(boardLink.text()).toBe('Show board')
+		expect(boardLink.attributes('href')).toBe('/apps/deck/board/12')
+		await wrapper.get('.deck-card-popover__footer button').trigger('click')
+		expect(wrapper.emitted('edit')).toEqual([[34]])
 	})
 
 	it('emits close', async () => {

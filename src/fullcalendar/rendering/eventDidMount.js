@@ -129,8 +129,9 @@ function buildAriaLabel(event) {
  * @param {object} data The destructuring object
  * @param {EventApi} data.event The fullcalendar event object
  * @param {Node} data.el The HTML element
+ * @param {object} [data.deckCardActions] Completion and permission handlers for Deck cards
  */
-export default errorCatch(function({ event, el }) {
+export default errorCatch(function({ event, el, deckCardActions }) {
 	// Set aria-label for screen reader accessibility
 	el.setAttribute('aria-label', buildAriaLabel(event))
 	el.style.setProperty('--nc-event-color', el.style.borderColor)
@@ -142,43 +143,7 @@ export default errorCatch(function({ event, el }) {
 	}
 
 	if (el.classList.contains('fc-event-nc-task')) {
-		if (el.classList.contains('fc-list-event')) {
-			// List view
-			const dotElement = el.querySelector('.fc-list-event-dot')
-			dotElement.classList.remove('fc-list-event-dot')
-			dotElement.classList.add('fc-list-event-checkbox')
-			dotElement.style.color = 'var(--color-main-text)'
-
-			if (event.extendedProps.percent === 100) {
-				dotElement.classList.add('fc-task-checkbox--checked')
-			} else {
-				dotElement.classList.add('fc-task-checkbox')
-			}
-		} else if (el.classList.contains('fc-daygrid-dot-event')) {
-			// Dot event in day grid view
-			const dotElement = el.querySelector('.fc-daygrid-event-dot')
-			dotElement.classList.remove('fc-daygrid-event-dot')
-			dotElement.classList.add('fc-daygrid-event-checkbox')
-			dotElement.style.color = 'var(--color-main-text)'
-
-			if (event.extendedProps.percent === 100) {
-				dotElement.classList.add('fc-task-checkbox--checked')
-			} else {
-				dotElement.classList.add('fc-task-checkbox')
-			}
-		} else {
-			// AgendaView and all-day grid view
-			const titleContainer = el.querySelector('.fc-event-title-container')
-			const checkboxElement = document.createElement('div')
-			checkboxElement.classList.add('fc-event-title-checkbox')
-			if (event.extendedProps.percent === 100) {
-				checkboxElement.classList.add('fc-task-checkbox--checked')
-			} else {
-				checkboxElement.classList.add('fc-task-checkbox')
-			}
-
-			titleContainer.prepend(checkboxElement)
-		}
+		renderTaskCheckbox(el, event, deckCardActions)
 	}
 
 	if (event.source === null) {
@@ -337,6 +302,101 @@ export default errorCatch(function({ event, el }) {
 	const time = el.querySelector('.fc-event-time')?.textContent
 	el.title = [time, event.title, el.title].filter(Boolean).join('\n')
 }, 'eventDidMount')
+
+/**
+ * Render a task marker in the location reserved for each FullCalendar view.
+ *
+ * @param {HTMLElement} el The rendered event segment
+ * @param {EventApi} event The calendar task
+ * @param {object} [deckCardActions] Completion and permission handlers for Deck cards
+ */
+function renderTaskCheckbox(el, event, deckCardActions) {
+	const list = el.classList.contains('fc-list-event')
+	const dotView = el.classList.contains('fc-daygrid-dot-event')
+	const dotClass = list ? 'fc-list-event-dot' : 'fc-daygrid-event-dot'
+	const dot = list || dotView ? el.querySelector(`.${dotClass}`) : null
+	const position = list ? 'fc-list-event-checkbox' : dotView ? 'fc-daygrid-event-checkbox' : 'fc-event-title-checkbox'
+	const { deckBoardId, deckCardId, percent } = event.extendedProps
+	const completed = deckCardId ? el.classList.contains('fc-event-nc-task-completed') : percent === 100
+	const checkbox = deckCardId && deckCardActions
+		? createDeckCardCheckbox(el, event, deckCardActions, deckBoardId, deckCardId, completed)
+		: dot ?? document.createElement('div')
+	checkbox.classList.add(position, completed ? 'fc-task-checkbox--checked' : 'fc-task-checkbox')
+	if (dot) {
+		checkbox.classList.remove(dotClass)
+		checkbox.style.color = 'var(--color-main-text)'
+		if (dot !== checkbox) {
+			dot.replaceWith(checkbox)
+		}
+	} else {
+		el.querySelector('.fc-event-title-container')?.prepend(checkbox)
+	}
+}
+
+/**
+ * @param {HTMLElement} el The rendered event segment
+ * @param {EventApi} event The calendar task
+ * @param {object} actions Completion and permission handlers
+ * @param {number} boardId Source Deck board
+ * @param {number} cardId Source Deck card
+ * @param {boolean} completed Whether the exported task is completed
+ * @return {HTMLButtonElement} The interactive checkbox
+ */
+function createDeckCardCheckbox(el, event, actions, boardId, cardId, completed) {
+	const checkbox = document.createElement('button')
+	checkbox.type = 'button'
+	checkbox.className = 'fc-deck-card-checkbox'
+	checkbox.dataset.deckCardId = String(cardId)
+	checkbox.setAttribute('role', 'checkbox')
+	checkbox.setAttribute('aria-label', t('calendar', 'Completed: {title}', { title: event.title }))
+	checkbox.setAttribute('aria-checked', String(completed))
+	checkbox.setAttribute('aria-disabled', 'true')
+	checkbox.tabIndex = -1
+
+	checkbox.addEventListener('pointerdown', (event) => event.stopPropagation())
+	checkbox.addEventListener('keydown', (event) => {
+		if (event.key === 'Enter' || event.key === ' ') {
+			event.stopPropagation()
+		}
+	})
+	checkbox.addEventListener('click', async (click) => {
+		click.stopPropagation()
+		if (checkbox.getAttribute('aria-disabled') === 'true') {
+			return
+		}
+		const checkboxes = el.closest('.fc')?.querySelectorAll(`[data-deck-card-id="${cardId}"]`) ?? [checkbox]
+		const next = checkbox.getAttribute('aria-checked') === 'false'
+		for (const control of checkboxes) {
+			control.setAttribute('aria-disabled', 'true')
+		}
+		try {
+			if (await actions.setCompleted(event, next)) {
+				for (const control of checkboxes) {
+					control.setAttribute('aria-checked', String(next))
+					control.classList.toggle('fc-task-checkbox', !next)
+					control.classList.toggle('fc-task-checkbox--checked', next)
+					control.closest('.fc-event')?.classList.toggle('fc-event-nc-task-completed', next)
+				}
+			}
+		} finally {
+			const allowed = await actions.canEdit(boardId)
+			for (const control of checkboxes) {
+				control.setAttribute('aria-disabled', String(!allowed))
+				control.tabIndex = allowed ? 0 : -1
+			}
+		}
+	})
+
+	/** Enable only after Deck confirms edit access to the board. */
+	async function enableWhenEditable() {
+		if (await actions.canEdit(boardId)) {
+			checkbox.setAttribute('aria-disabled', 'false')
+			checkbox.tabIndex = 0
+		}
+	}
+	void enableWhenEditable()
+	return checkbox
+}
 
 /**
  * Prepend a Material Symbols SVG icon to an event's title element.

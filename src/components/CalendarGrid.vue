@@ -26,9 +26,14 @@
 			<DeckCardPopover
 				ref="deckCardPopover"
 				:deckCard="reference.data.richObject"
-				@close="closeReference" />
+				@close="closeReference"
+				@edit="openDeckEditor" />
 		</NcPopover>
 	</Teleport>
+	<DeckCardEditorDialog
+		v-if="deckEditor"
+		:cardId="deckEditor.cardId"
+		@close="closeDeckEditor" />
 </template>
 
 <script>
@@ -40,13 +45,17 @@ import multiMonthPlugin from '@fullcalendar/multimonth'
 import timeGridPlugin from '@fullcalendar/timegrid'
 // Import FullCalendar itself
 import FullCalendar from '@fullcalendar/vue3'
+import { isAxiosError } from '@nextcloud/axios'
 import { DateTimeValue } from '@nextcloud/calendar-js'
+import { showError } from '@nextcloud/dialogs'
+import { translate as t } from '@nextcloud/l10n'
 import { NcPopover } from '@nextcloud/vue'
 // Import other dependencies
 import debounce from 'debounce'
 import { mapState, mapStores } from 'pinia'
 import { isNavigationFailure, NavigationFailureType } from 'vue-router'
 // Import event sources
+import DeckCardEditorDialog from '@/components/DeckCardEditorDialog.vue'
 import DeckCardPopover from '@/components/DeckCardPopover.vue'
 import eventSource from '@/fullcalendar/eventSources/eventSource.js'
 // Import interaction handlers
@@ -73,6 +82,7 @@ import {
 import noEventsDidMount from '@/fullcalendar/rendering/noEventsDidMount.js'
 // Import timezone plugins
 import VTimezoneNamedTimezone from '@/fullcalendar/timezones/vtimezoneNamedTimezoneImpl.js'
+import { fetchEditableDeckBoards, setDeckCardCompleted } from '@/services/deckService.ts'
 import { resolveReference } from '@/services/referenceService.ts'
 import useCalendarObjectsStore from '@/store/calendarObjects.js'
 import useCalendarsStore from '@/store/calendars.js'
@@ -81,11 +91,13 @@ import useSettingsStore from '@/store/settings.js'
 import useWidgetStore from '@/store/widget.js'
 import { getAllObjectsInTimeRange } from '@/utils/calendarObject.js'
 import { getYYYYMMDDFromFirstdayParam } from '@/utils/date.js'
+import logger from '@/utils/logger.js'
 
 export default {
 	name: 'CalendarGrid',
 	components: {
 		FullCalendar,
+		DeckCardEditorDialog,
 		DeckCardPopover,
 		NcPopover,
 	},
@@ -114,6 +126,9 @@ export default {
 		return {
 			reference: null,
 			referenceRequest: 0,
+			deckEditor: null,
+			editableDeckBoards: null,
+			pendingDeckCards: new Set(),
 			updateTodayJob: null,
 			updateTodayJobPreviousDate: null,
 		}
@@ -181,7 +196,7 @@ export default {
 				// Rendering
 				dayCellDidMount,
 				dayHeaderDidMount,
-				eventDidMount,
+				eventDidMount: this.renderEvent,
 				noEventsDidMount,
 				eventOrder: [allDayFirst, allDayOrder, partDayOrder],
 				forceEventDuration: false,
@@ -364,15 +379,89 @@ export default {
 	},
 
 	methods: {
+		renderEvent(arg) {
+			eventDidMount({
+				...arg,
+				deckCardActions: this.isAuthenticatedUser && !this.isWidget && !arg.isMirror
+					? { canEdit: this.canEditDeckBoard, setCompleted: this.updateDeckCardCompletion }
+					: undefined,
+			})
+		},
+
+		async canEditDeckBoard(boardId) {
+			this.editableDeckBoards ??= fetchEditableDeckBoards()
+			try {
+				return (await this.editableDeckBoards).has(boardId)
+			} catch (error) {
+				this.editableDeckBoards = null
+				logger.warn('Unable to load Deck permissions', { status: isAxiosError(error) ? error.response?.status : undefined })
+				return false
+			}
+		},
+
+		async updateDeckCardCompletion(event, completed) {
+			const { calendarId, deckBoardId, deckCardId } = event.extendedProps
+			if (this.pendingDeckCards.has(deckCardId)) {
+				return false
+			}
+			this.pendingDeckCards.add(deckCardId)
+			try {
+				if (!await this.canEditDeckBoard(deckBoardId)) {
+					showError(t('calendar', 'You do not have permission to change this Deck card.'))
+					return false
+				}
+				await setDeckCardCompleted(deckCardId, completed)
+				this.refreshDeckCalendar(calendarId)
+				return true
+			} catch (error) {
+				const status = isAxiosError(error) ? error.response?.status : undefined
+				if (status === 403 || status === 404) {
+					this.editableDeckBoards = null
+				}
+				showError(status === 403
+					? t('calendar', 'You do not have permission to change this Deck card.')
+					: t('calendar', 'Could not change the Deck card status.'))
+				this.refreshDeckCalendar(calendarId)
+				return false
+			} finally {
+				this.pendingDeckCards.delete(deckCardId)
+			}
+		},
+
+		refreshDeckCalendar(calendarId) {
+			const calendar = this.calendarsStore.getCalendarById(calendarId)
+			if (calendar) {
+				this.calendarsStore.syncCalendar({ calendar })
+			}
+		},
+
+		openDeckEditor(cardId) {
+			const { calendarId, returnFocusElement } = this.reference
+			this.deckEditor = { cardId, calendarId, returnFocusElement }
+			this.reference = null
+		},
+
+		async closeDeckEditor() {
+			if (!this.deckEditor) {
+				return
+			}
+			const { calendarId, returnFocusElement } = this.deckEditor
+			this.deckEditor = null
+			await this.$nextTick()
+			returnFocusElement.focus()
+			this.refreshDeckCalendar(calendarId)
+		},
+
 		/**
 		 * Resolve a reference and show it in a popover next to the clicked element.
 		 *
 		 * @param {object} data The destructuring object
 		 * @param {string} data.url The link to resolve
 		 * @param {HTMLElement} data.el The clicked element
+		 * @param {string} data.calendarId The source calendar ID
 		 * @return {Promise<boolean>} Whether the popover is shown
 		 */
-		async showReference({ url, el }) {
+		async showReference({ url, el, calendarId }) {
 			const request = ++this.referenceRequest
 			this.reference = null
 			const data = await resolveReference(url)
@@ -383,6 +472,7 @@ export default {
 			this.reference = {
 				element: el.querySelector('.fc-list-event-title') ?? el,
 				returnFocusElement: el,
+				calendarId,
 				data,
 			}
 			return true

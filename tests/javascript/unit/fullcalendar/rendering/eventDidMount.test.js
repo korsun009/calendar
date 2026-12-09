@@ -26,6 +26,63 @@ describe('fullcalendar/eventDidMount test suite', () => {
 	})
 
 	it.each([
+		['fc-timegrid-event', '<div class="fc-event-title-container"></div>'],
+		['fc-daygrid-dot-event', '<div class="fc-daygrid-event-dot"></div>'],
+		['fc-list-event', '<td><div class="fc-list-event-dot"></div></td>'],
+	])('toggles completion through Deck without opening the task in the %s view', async (viewClass, content) => {
+		const el = document.createElement(viewClass === 'fc-list-event' ? 'tr' : 'a')
+		el.className = `fc-event fc-event-nc-task fc-event-nc-task-completed ${viewClass}`
+		el.innerHTML = content
+		const event = {
+			title: 'Card',
+			source: {},
+			extendedProps: { objectType: 'VTODO', deckCardId: 42, deckBoardId: 12 },
+		}
+		const edit = vi.fn().mockResolvedValue(true)
+		const canEdit = vi.fn().mockResolvedValue(true)
+		const onEventClick = vi.fn()
+		el.addEventListener('click', onEventClick)
+
+		eventRender({ event, el, deckCardActions: { canEdit, setCompleted: edit } })
+		await Promise.resolve()
+
+		const checkbox = el.querySelector('button[role="checkbox"]')
+		expect(checkbox?.getAttribute('aria-checked')).toBe('true')
+		checkbox.click()
+		checkbox.click()
+		await Promise.resolve()
+
+		expect(edit).toHaveBeenCalledExactlyOnceWith(event, false)
+		expect(checkbox.getAttribute('aria-checked')).toBe('false')
+		expect(onEventClick).not.toHaveBeenCalled()
+	})
+
+	it.each([
+		[false, 0],
+		[true, 1],
+	])('keeps unsaved completion clear (can edit: %s)', async (editable, requests) => {
+		const el = document.createElement('a')
+		el.className = 'fc-event fc-event-nc-task fc-timegrid-event'
+		el.innerHTML = '<div class="fc-event-title-container"></div>'
+		const event = {
+			title: 'Card',
+			source: {},
+			extendedProps: { objectType: 'VTODO', deckCardId: 42, deckBoardId: 12 },
+		}
+		const canEdit = vi.fn().mockResolvedValue(editable)
+		const setCompleted = vi.fn().mockResolvedValue(false)
+
+		eventRender({ event, el, deckCardActions: { canEdit, setCompleted } })
+		await Promise.resolve()
+		const checkbox = el.querySelector('button[role="checkbox"]')
+		checkbox.click()
+		await Promise.resolve()
+
+		expect(setCompleted).toHaveBeenCalledTimes(requests)
+		expect(checkbox.getAttribute('aria-checked')).toBe('false')
+	})
+
+	it.each([
 		['an ordinary task', undefined, '2000-01-03T00:00:00', 15],
 		['a Deck card', 42, '2099-01-03T00:00:00', 35],
 	])('uses a solid tinted background for a multi-day block for %s', (_label, deckCardId, end, opacity) => {

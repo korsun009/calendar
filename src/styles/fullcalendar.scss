@@ -220,6 +220,34 @@
 		width: 16px;
 	}
 
+	.fc-deck-card-checkbox {
+		position: relative;
+		flex: 0 0 16px;
+		min-width: 16px;
+		min-height: 16px;
+		padding: 0;
+		border: 2px solid currentColor;
+		background-color: transparent;
+		color: var(--color-main-text);
+
+		&[aria-disabled='true'] {
+			cursor: default;
+			opacity: 0.6;
+		}
+
+		&[aria-checked='true']::after {
+			content: '';
+			position: absolute;
+			inset: 0 0 2px;
+			width: 5px;
+			height: 8px;
+			margin: auto;
+			transform: rotate(45deg);
+			border: solid currentColor;
+			border-width: 0 2px 2px 0;
+		}
+	}
+
 	.fc-list-event-checkbox {
 		margin: 2px 4px 0 -2px;
 		line-height: 1;

@@ -12,7 +12,7 @@ import {
 	getHexForColorName,
 } from '@/utils/color.js'
 import logger from '@/utils/logger.js'
-import { generateTaskUrl } from '@/utils/tasks.ts'
+import { generateTaskUrl, parseDeckCardDavUrl } from '@/utils/tasks.ts'
 /**
  * convert an array of calendar-objects to events
  *
@@ -212,6 +212,9 @@ export function eventSourceFunction(calendarObjects, calendar, start, end, timez
 				&& settingsStore.tasksEnabled
 				&& !isDeckCalendar(calendar)) {
 				fcEvent.url = generateTaskUrl(calendarObject.dav.url)
+			}
+			if (object.name === 'VTODO') {
+				Object.assign(fcEvent.extendedProps, parseDeckCardDavUrl(calendarObject.dav.url))
 			}
 
 			if (object.color) {
