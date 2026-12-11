@@ -67,6 +67,56 @@ describe('fullcalendar/freeBusyResourceEventSourceFunction test suite', () => {
 		})
 	})
 
+	it.each([
+		['Deck multi-day range across local midnight', 'VTODO', '20261209T180000Z', '20261209T220000Z', ['2026-12-09', '2026-12-11']],
+		['Deck one-day timed range', 'VTODO', '20261209T220000Z', '20261210T150000Z', null],
+		['Deck date-only start and deadline', 'VTODO', '20261209T210000Z', '20261210T205900Z', ['2026-12-10', '2026-12-11']],
+		['Deck date-only deadline', 'VTODO', null, '20261210T205900Z', ['2026-12-10', '2026-12-11']],
+		['ordinary multi-day timed event', 'VEVENT', '20261209T180000Z', '20261209T220000Z', null],
+	])('renders a single item in the appropriate Calendar section for a %s', (_name, component, startTime, endTime, lane) => {
+		const parser = new ICalendarParser()
+		parser.parse([
+			'BEGIN:VCALENDAR',
+			'VERSION:2.0',
+			'PRODID:-//test//Deck//EN',
+			`BEGIN:${component}`,
+			'UID:item-42',
+			'DTSTAMP:20261209T080000Z',
+			...(startTime ? [`DTSTART:${startTime}`] : []),
+			component === 'VTODO' ? `DUE:${endTime}` : `DTEND:${endTime}`,
+			'SUMMARY:Planned work',
+			`END:${component}`,
+			'END:VCALENDAR',
+			'',
+		].join('\r\n'))
+		const [parsed] = parser.getItemIterator()
+		getAllObjectsInTimeRange.mockReturnValueOnce([parsed.getFirstComponent(component)])
+		const baseUrl = '/remote.php/dav/calendars/test/'
+		const url = component === 'VTODO' ? `${baseUrl}app-generated--deck--board-12/` : `${baseUrl}personal/`
+		const calendar = { id: 'my-calendar', displayName: 'Calendar', url }
+		const calendarObjects = [{ id: 'item', dav: { url: `${url}${component === 'VTODO' ? 'card-42' : 'event-42'}.ics` } }]
+		const timezone = getTimezoneManager().getTimezoneForId('Europe/Moscow')
+		const from = new Date('2026-12-09T00:00:00Z')
+		const to = new Date('2026-12-11T00:00:00Z')
+
+		const events = eventSourceFunction(calendarObjects, calendar, from, to, timezone, true)
+
+		expect(events).toHaveLength(1)
+		const [event] = events
+		expect(event.allDay).toBe(Boolean(lane))
+		if (lane) {
+			expect([event.start, event.end]).toEqual(lane)
+			expect(event.extendedProps).toMatchObject({
+				deckDateLane: true,
+				deckStartDate: startTime ? parsed.getFirstComponent(component).startDate.jsDate.toISOString() : undefined,
+				deckDueDate: parsed.getFirstComponent(component).endDate.jsDate.toISOString(),
+			})
+		} else {
+			expect(event.start).toEqual(parsed.getFirstComponent(component).startDate.jsDate)
+			expect(event.end).toEqual(parsed.getFirstComponent(component).endDate.jsDate)
+		}
+	})
+
 	it('should provide fc-events', () => {
 		translate
 			.mockImplementation((app, str) => str)

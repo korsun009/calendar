@@ -11,6 +11,7 @@ import { getAllObjectsInTimeRange } from '@/utils/calendarObject.js'
 import {
 	getHexForColorName,
 } from '@/utils/color.js'
+import { getDeckDateLane } from '@/utils/deckSchedule.ts'
 import logger from '@/utils/logger.js'
 import { generateTaskUrl, parseDeckCardDavUrl } from '@/utils/tasks.ts'
 /**
@@ -221,6 +222,9 @@ export function eventSourceFunction(calendarObjects, calendar, start, end, timez
 				const hasDateMarkers = typeof hasStart === 'string' || typeof hasDue === 'string'
 				const deckHasStart = hasDateMarkers ? hasStart === 'TRUE' : Boolean(object.startDate)
 				const deckHasDue = hasDateMarkers ? hasDue === 'TRUE' : Boolean(object.endDate)
+				const deckStart = deckHasStart ? object.startDate?.jsDate ?? null : null
+				const deckDue = deckHasDue ? object.endDate?.jsDate ?? null : null
+				const dateLane = !fcEvent.allDay && getDeckDateLane(deckStart, deckDue, timezone)
 				const deckArchived = object.getFirstPropertyFirstValue('X-NEXTCLOUD-DECK-ARCHIVED') === 'TRUE'
 				const editable = canEditDeckBoard && !deckArchived && object.status !== 'COMPLETED' && (deckHasStart || deckHasDue)
 				if (deckArchived) {
@@ -231,8 +235,13 @@ export function eventSourceFunction(calendarObjects, calendar, start, end, timez
 					deckHasDue,
 					deckArchived,
 					deckEditable: editable,
-					deckDueDate: deckHasDue ? object.endDate?.getInTimezone(timezone).jsDate.toISOString() : undefined,
+					deckDateLane: Boolean(dateLane),
+					deckStartDate: deckStart?.toISOString(),
+					deckDueDate: deckDue?.toISOString(),
 				})
+				if (dateLane) {
+					Object.assign(fcEvent, dateLane, { allDay: true })
+				}
 				fcEvent.startEditable = editable
 				fcEvent.durationEditable = editable
 			}

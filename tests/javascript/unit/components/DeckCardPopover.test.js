@@ -82,6 +82,7 @@ describe('components/DeckCardPopover', () => {
 
 		expect(schedule.text()).toContain('Starts ')
 		expect(schedule.attributes('title')).toMatch(/9:00.* – .*12:30/)
+		expect(schedule.attributes('data-state')).toBe('start-soon')
 		expect(schedule.attributes('title')).toContain('Duration')
 		expect(schedule.attributes('aria-label')).toBe(schedule.attributes('title'))
 
@@ -90,6 +91,14 @@ describe('components/DeckCardPopover', () => {
 		expect(schedule.text()).toContain('Due ')
 		expect(schedule.attributes('data-state')).toBe('soon')
 		expect(schedule.attributes('title')).toMatch(/9:00.* – .*12:30/)
+	})
+
+	it('shows both the one-hour and thirty-minute parts after the start of a late card', () => {
+		vi.setSystemTime(new Date('2026-12-11T22:30:00+03:00'))
+		const wrapper = mountPopover({ startdate: '2026-12-11T22:30:00+03:00', duedate: '2026-12-12T00:00:00+03:00' })
+		const schedule = wrapper.get('.deck-card-popover__schedule')
+		expect(schedule.text()).toMatch(/Due in 1\s*\p{L}+\.? 30\s*\p{L}+/u)
+		expect(schedule.attributes('title')).toMatch(/Duration 1\s*\p{L}+\.? 30\s*\p{L}+/u)
 	})
 
 	it('shows date-only bounds without inferring their times or a duration', () => {

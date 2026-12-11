@@ -106,7 +106,7 @@ import TextBoxIcon from 'vue-material-design-icons/TextBoxOutline.vue'
 import CalendarPickerHeader from '@/components/Editor/CalendarPickerHeader.vue'
 import PropertyTitle from '@/components/Editor/Properties/PropertyTitle.vue'
 import { generateTextColorForRGB } from '@/utils/color.js'
-import { formatDeckCardDuration, getDeckCardPeriod, isDeckBoundaryDateOnly } from '@/utils/deckSchedule.ts'
+import { formatDeckCardDuration, getDeckCardPeriod, isDeckBoundaryDateOnly, nearCardCountdown } from '@/utils/deckSchedule.ts'
 
 const dayMillis = 24 * 60 * 60 * 1000
 
@@ -146,12 +146,13 @@ export default {
 		const dateFormat = new Intl.DateTimeFormat(locale, { dateStyle: 'medium' })
 		const dateTimeFormat = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' })
 		const timeFormat = new Intl.DateTimeFormat(locale, { timeStyle: 'short' })
+		const secondsFormat = new Intl.RelativeTimeFormat(locale, { numeric: 'auto', style: 'short' })
 		const now = ref(Date.now())
 		let timer
 		onMounted(() => {
 			timer = window.setInterval(() => {
 				now.value = Date.now()
-			}, 15_000)
+			}, 5_000)
 		})
 		onUnmounted(() => window.clearInterval(timer))
 
@@ -162,11 +163,19 @@ export default {
 			}
 
 			const hasRange = Boolean(start && due)
-			const relative = formatRelativeTime(target)
+			const remaining = target.getTime() - now.value
+			const precise = boundary === 'done' ? null : nearCardCountdown(remaining, locale)
+			let relative = formatRelativeTime(target)
+			if (precise) {
+				relative = remaining > 0
+					? t('calendar', 'in {duration}', { duration: precise })
+					: t('calendar', '{duration} ago', { duration: precise })
+			} else if (boundary !== 'done' && Math.abs(remaining) < 60_000) {
+				relative = secondsFormat.format(Math.trunc(remaining / 1000), 'second')
+			}
 			const countdown = boundary === 'start'
 				? t('calendar', 'Starts {relative}', { relative })
 				: t('calendar', 'Due {relative}', { relative })
-			const remaining = target.getTime() - now.value
 			const isOverdue = boundary === 'due' && remaining < 0
 			const dueSoon = boundary === 'due' && remaining >= 0 && remaining < dayMillis
 			let icon = ClockOutlineIcon
@@ -181,6 +190,8 @@ export default {
 			if (boundary === 'done') {
 				icon = CheckCircleIcon
 				state = 'done'
+			} else if (boundary === 'start' && remaining > 0) {
+				state = remaining < dayMillis ? 'start-soon' : 'start'
 			} else if (isOverdue) {
 				state = 'overdue'
 			} else if (dueSoon) {
@@ -357,6 +368,15 @@ export default {
 		&[data-state="soon"] {
 			color: var(--color-element-warning, var(--color-warning-text));
 			background-color: rgba(var(--color-warning-rgb), 0.18);
+		}
+
+		&[data-state="start"] {
+			box-shadow: inset 0 0 0 1px var(--color-border-maxcontrast);
+		}
+
+		&[data-state="start-soon"] {
+			color: var(--color-element-warning, var(--color-warning-text));
+			box-shadow: inset 0 0 0 1px currentColor;
 		}
 
 		&[data-state="done"] {

@@ -27,6 +27,7 @@ describe('fullcalendar/eventDidMount test suite', () => {
 
 	it.each([
 		['fc-timegrid-event', '<div class="fc-event-title-container"></div>'],
+		['fc-daygrid-block-event', '<div class="fc-event-title-container"></div>'],
 		['fc-daygrid-dot-event', '<div class="fc-daygrid-event-dot"></div>'],
 		['fc-list-event', '<td><div class="fc-list-event-dot"></div></td>'],
 	])('toggles completion through Deck without opening the task in the %s view', async (viewClass, content) => {
@@ -256,6 +257,31 @@ describe('fullcalendar/eventDidMount aria-label test suite', () => {
 	}
 
 	describe('all-day events', () => {
+		it('describes the actual Deck start and deadline in the tooltip and accessible label', () => {
+			const event = createEvent({
+				title: 'Deck card',
+				allDay: true,
+				extendedProps: {
+					deckDateLane: true,
+					deckStartDate: '2026-03-11T09:30:00Z',
+					deckDueDate: '2026-03-12T16:45:00Z',
+				},
+			})
+			const el = document.createElement('a')
+			formatDateWithTimezone
+				.mockReturnValueOnce('11 March 09:30')
+				.mockReturnValueOnce('12 March 16:45')
+
+			eventRender({ event, el })
+
+			expect(el.title).toBe('11 March 09:30 to 12 March 16:45\nDeck card')
+			expect(el.getAttribute('aria-label')).toBe('Deck card, 11 March 09:30 to 12 March 16:45')
+			expect(formatDateWithTimezone.mock.calls.map(([date]) => date.toISOString())).toEqual([
+				'2026-03-11T09:30:00.000Z',
+				'2026-03-12T16:45:00.000Z',
+			])
+		})
+
 		it('should build an aria-label for a single-day all-day event', () => {
 			const start = new Date('2026-03-11T00:00:00')
 			const end = new Date('2026-03-12T00:00:00')

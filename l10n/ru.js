@@ -380,6 +380,8 @@ OC.L10N.register(
     "Due date {date}" : "Срок {date}",
     "Start date {date}" : "Дата начала {date}",
     "Duration {duration}" : "Длительность {duration}",
+    "in {duration}" : "через {duration}",
+    "{duration} ago" : "{duration} назад",
     "Starts {relative}" : "Начало {relative}",
     "Due {relative}" : "Срок {relative}",
     "Completed at {date}" : "Выполнено {date}",

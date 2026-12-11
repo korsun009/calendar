@@ -7,6 +7,15 @@ import { errorCatch } from '@/fullcalendar/utils/errors.js'
 import { formatDateWithTimezone, isMultiDayAllDayEvent } from '@/utils/date.js'
 import { createSvgIconElement } from '@/utils/svg.ts'
 
+const dateTimeOptions = {
+	weekday: 'long',
+	year: 'numeric',
+	month: 'long',
+	day: 'numeric',
+	hour: 'numeric',
+	minute: 'numeric',
+}
+
 /**
  * Build time description for all-day events
  *
@@ -54,14 +63,6 @@ function buildTimedEventDescription(event, locale) {
 		return ''
 	}
 
-	const dateTimeOptions = {
-		weekday: 'long',
-		year: 'numeric',
-		month: 'long',
-		day: 'numeric',
-		hour: 'numeric',
-		minute: 'numeric',
-	}
 	const timeOptions = {
 		hour: 'numeric',
 		minute: 'numeric',
@@ -92,16 +93,32 @@ function buildTimedEventDescription(event, locale) {
 }
 
 /**
+ * @param {EventApi} event Projected Deck card
+ * @param {string|undefined} locale Event formatting locale
+ * @return {string} The card's actual date boundaries
+ */
+function buildDeckDateLaneTimeDescription(event, locale) {
+	const { deckStartDate, deckDueDate } = event.extendedProps
+	const startDateTime = deckStartDate && formatDateWithTimezone(new Date(deckStartDate), locale, dateTimeOptions, true)
+	const endDateTime = deckDueDate && formatDateWithTimezone(new Date(deckDueDate), locale, dateTimeOptions, true)
+	if (startDateTime && endDateTime) {
+		return t('calendar', '{startDateTime} to {endDateTime}', { startDateTime, endDateTime })
+	}
+	return startDateTime || endDateTime || ''
+}
+
+/**
  * Builds an accessible label for a calendar event including its title and time.
  *
  * @param {EventApi} event The fullcalendar event object
+ * @param {string|undefined} locale Event formatting locale
+ * @param {string|undefined} deckTimeDescription Deck's actual boundaries in the all-day row
  * @return {string} A human-readable label for screen readers
  */
-function buildAriaLabel(event) {
-	const locale = getCanonicalLocale() || undefined
+function buildAriaLabel(event, locale, deckTimeDescription) {
 	const title = event.title || t('calendar', 'Untitled event')
 
-	if (event.allDay) {
+	if (event.allDay && !deckTimeDescription) {
 		const timeDescription = buildAllDayTimeDescription(event, locale)
 		if (timeDescription) {
 			return t('calendar', '{title}, All day: {timeDescription}', {
@@ -112,7 +129,7 @@ function buildAriaLabel(event) {
 		return t('calendar', '{title}, All day', { title })
 	}
 
-	const timeDescription = buildTimedEventDescription(event, locale)
+	const timeDescription = deckTimeDescription || buildTimedEventDescription(event, locale)
 	if (timeDescription) {
 		return t('calendar', '{title}, {timeDescription}', {
 			title,
@@ -133,7 +150,13 @@ function buildAriaLabel(event) {
  */
 export default errorCatch(function({ event, el, deckCardActions }) {
 	// Set aria-label for screen reader accessibility
-	el.setAttribute('aria-label', buildAriaLabel(event))
+	const locale = getCanonicalLocale() || undefined
+	const deckTimeDescription = event.extendedProps.deckDateLane ? buildDeckDateLaneTimeDescription(event, locale) : undefined
+	const statusDate = event.extendedProps.deckDateLane
+		? event.extendedProps.deckDueDate || event.extendedProps.deckStartDate
+		: event.end || event.start
+	const isPast = statusDate && new Date(statusDate) < new Date()
+	el.setAttribute('aria-label', buildAriaLabel(event, locale, deckTimeDescription))
 	el.style.setProperty('--nc-event-color', el.style.borderColor)
 
 	if (event.extendedProps.objectType === 'VTODO' && event.url) {
@@ -185,8 +208,6 @@ export default errorCatch(function({ event, el, deckCardActions }) {
 		if (bgColor) {
 			const rgb = extractRGB(bgColor)
 			if (rgb) {
-				const now = new Date()
-				const isPast = event.end ? event.end < now : (event.start ? event.start < now : false)
 				const tint = isPast ? 15 : 35
 				el.style.backgroundColor = `color-mix(in srgb, rgb(${rgb.r}, ${rgb.g}, ${rgb.b}) ${tint}%, var(--fc-page-bg-color))`
 			}
@@ -213,8 +234,6 @@ export default errorCatch(function({ event, el, deckCardActions }) {
 			el.style.background = 'var(--fc-page-bg-color)'
 
 			if (!isHighContrast()) {
-				const now = new Date()
-				const isPast = event.end ? event.end < now : (event.start ? event.start < now : false)
 				const borderRgb = extractRGB(el.style.borderColor)
 				if (isPast && borderRgb) {
 					const fadedBorderColor = `rgba(${borderRgb.r}, ${borderRgb.g}, ${borderRgb.b}, 0.35)`
@@ -281,8 +300,6 @@ export default errorCatch(function({ event, el, deckCardActions }) {
 			const rgb = extractRGB(eventColor)
 			if (rgb) {
 				const stripeColor = `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.25)`
-				const now = new Date()
-				const isPast = event.end ? event.end < now : (event.start ? event.start < now : false)
 				const overlayOpacity = isPast ? 0.15 : 0.35
 				const overlayColor = `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${overlayOpacity})`
 				el.style.backgroundColor = 'var(--fc-page-bg-color)'
@@ -299,7 +316,7 @@ export default errorCatch(function({ event, el, deckCardActions }) {
 		el.title = t('calendar', 'Your participation is tentative')
 	}
 
-	const time = el.querySelector('.fc-event-time')?.textContent
+	const time = deckTimeDescription || el.querySelector('.fc-event-time')?.textContent
 	el.title = [time, event.title, el.title].filter(Boolean).join('\n')
 }, 'eventDidMount')
 

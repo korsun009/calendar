@@ -484,7 +484,8 @@ export default {
 		},
 
 		async updateDeckCardSchedule({ event, oldEvent, revert }, resize) {
-			const saved = await this.changeDeckCard(event, (cardId) => setDeckCardSchedule(cardId, getDeckSchedule(event, oldEvent, resize)), t('calendar', 'Could not reschedule this Deck card.'))
+			const schedule = getDeckSchedule(event, oldEvent, resize, this.settingsStore.getResolvedTimezoneObject)
+			const saved = await this.changeDeckCard(event, (cardId) => setDeckCardSchedule(cardId, schedule), t('calendar', 'Could not reschedule this Deck card.'))
 			if (!saved) {
 				revert()
 			}

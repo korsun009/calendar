@@ -128,6 +128,7 @@
 
 // ### FullCalendar Event adjustments
 .fc-event {
+	--fc-task-checkbox-size: calc(4 * var(--default-grid-baseline));
 	padding-inline-start: 3px;
 
 	&.fc-event-nc-deck-archived {
@@ -212,23 +213,23 @@
 		border-style: solid;
 		border-width: 2px;
 		border-radius: 4px;
-		height: 16px;
-		width: 16px;
+		height: var(--fc-task-checkbox-size);
+		width: var(--fc-task-checkbox-size);
 	}
 
 	.fc-task-checkbox--checked {
 		border-style: solid;
 		border-width: 8px;
 		border-radius: 4px;
-		height: 16px;
-		width: 16px;
+		height: var(--fc-task-checkbox-size);
+		width: var(--fc-task-checkbox-size);
 	}
 
 	.fc-deck-card-checkbox {
 		position: relative;
-		flex: 0 0 16px;
-		min-width: 16px;
-		min-height: 16px;
+		flex: 0 0 var(--fc-task-checkbox-size);
+		min-width: var(--fc-task-checkbox-size);
+		min-height: var(--fc-task-checkbox-size);
 		padding: 0;
 		border: 2px solid currentColor;
 		background-color: transparent;
@@ -315,9 +316,52 @@
 	margin: 0 !important;
 }
 
-.fc-v-event {
-	.fc-event-title {
-		white-space: initial;
+.fc {
+	.fc-h-event,
+	.fc-timegrid-event {
+		.fc-event-main {
+			box-sizing: border-box;
+			overflow: clip;
+		}
+
+		.fc-event-title-container {
+			align-items: start;
+			min-inline-size: 0;
+			overflow: clip;
+		}
+
+		.fc-event-title {
+			flex: 1;
+			min-inline-size: 0;
+		}
+
+		.fc-event-title-checkbox {
+			box-sizing: border-box;
+			flex: 0 1 var(--fc-task-checkbox-size);
+			min-inline-size: 0;
+			margin: 0;
+			margin-inline-end: var(--default-grid-baseline);
+		}
+	}
+
+	.fc-timegrid-event {
+		// Keep the entire label together at the edge of the scrolling time grid.
+		.fc-event-main-frame {
+			position: sticky;
+			inset-block-start: 0;
+			block-size: auto;
+			max-block-size: 100%;
+			overflow: clip;
+		}
+
+		.fc-event-title {
+			position: static;
+			white-space: nowrap;
+		}
+
+		.fc-event-time {
+			text-overflow: ellipsis;
+		}
 	}
 }
 
@@ -351,13 +395,12 @@
 	}
 }
 
-.fc-timegrid-axis-cushion {
-	margin-top: 44px;
+th.fc-timegrid-axis .fc-timegrid-axis-cushion {
+	margin-top: var(--default-clickable-area);
 }
 
-// Additional workaround for Firefox
-.fc-timegrid-axis.fc-scrollgrid-shrink {
-	height: 65px;
+.fc .fc-timegrid-axis .fc-timegrid-axis-cushion {
+	white-space: normal;
 }
 
 .fc-timegrid-event-harness,
@@ -368,7 +411,7 @@
 
 // Leave some space for dragging
 .fc-timeGridDay-view, .fc-timeGridWeek-view {
-	.fc-event {
+	.fc-timegrid-event {
 		margin-inline-end: 1vw;
 	}
 
@@ -379,7 +422,7 @@
 }
 
 .fc-timeGridDay-view {
-	.fc-event {
+	.fc-timegrid-event {
 		margin-inline-end: 2vw;
 	}
 }
